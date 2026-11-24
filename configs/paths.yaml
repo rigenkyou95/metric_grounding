@@ -1,0 +1,22 @@
+# Machine-specific paths (Windows, this workstation). Code never hard-codes absolute paths.
+# Legacy files are read-only reproduction targets (CLAUDE.md Section 3).
+
+kitti_raw_root: "E:/detected sys/dataset/KITTI/raw"
+outputs_root: "outputs"          # relative to the repository root
+
+legacy:
+  repo_root: "E:/detected sys/highway_perception_v2"
+  reference_primary: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/reproducibility_verified"
+  reference_secondary:
+    2011_09_26_drive_0005_sync: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/0005_m1_vs_metric_paired"
+    2011_09_26_drive_0009_sync: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/0009_m1_vs_metric_paired"
+  cached_relative_depth: "E:/detected sys/highway_perception_v2/outputs/kitti/depth_anything_v2"
+  cached_gt_depth: "E:/detected sys/highway_perception_v2/outputs/kitti/gt_depth"
+  cached_dav2_metric:
+    2011_09_26_drive_0005_sync: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/0005_dav2_metric_all"
+    2011_09_26_drive_0009_sync: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/0009_dav2_metric_all"
+
+weights:                          # read in place from the legacy repo; hashes in the protocol
+  dav2_relative_vits: "E:/detected sys/highway_perception_v2/models/ckpts/depth_anything_v2/depth_anything_v2_vits.pth"
+  twinlitenetpp_road: "E:/detected sys/highway_perception_v2/models/ckpts/twinlitenetpp_geodepth/twinlitenetpp_da_best.pth"
+  twinlitenetpp_lane: "E:/detected sys/highway_perception_v2/models/ckpts/twinlitenetpp_geodepth/twinlitenetpp_lanegeo_best.pth"

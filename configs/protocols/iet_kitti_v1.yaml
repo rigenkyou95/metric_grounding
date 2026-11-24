@@ -1,0 +1,87 @@
+# Frozen protocol: reproduction of IET ITS Table 3 (geometry candidate, KITTI 0005/0009).
+# Source of every value: post-review legacy code (local files) and
+# outputs/kitti/revision_2026/reproducibility_verified/manifest.json.
+# See CLAUDE.md Sections 3, 5 and 6. Do not edit; create a new protocol file instead.
+
+protocol_name: iet_kitti_v1
+status: frozen
+
+sequences:
+  - 2011_09_26_drive_0005_sync
+  - 2011_09_26_drive_0009_sync
+
+camera:
+  intrinsics_source: P_rect_02        # fx, fy, cx, cy from calib_cam_to_cam.txt
+  cam_height_m: 1.65
+  pitch_deg: 0.0                      # positive = camera rotated downward
+
+support_sampling:                     # legacy sample_support_points, no weighting
+  y_ratio0: 0.45                      # rows from h-1 down to int(h * y_ratio0), inclusive
+  step_y_px: 8
+  step_x_px: 12
+  center_width_ratio: 0.50            # band = ratio * drivable-row width
+  min_row_width_px: 20                # applied to road-pixel count and to row extent
+  min_lane_pixels_for_center: 2       # else centre of drivable interval
+  weighting: none                     # no Gaussian lane weight, no hood suppression
+
+geometry:
+  projection: camera_z                # Z = H * cos(alpha) / sin(pitch + alpha)
+  min_theta_deg: 0.5                  # discard theta <= 0.5 deg
+  y_margin_filter: false              # removed in post-review code
+  z_sanity_min_exclusive_m: 0.5       # discard z <= 0.5
+  z_sanity_max_inclusive_m: 200.0     # discard z > 200
+  anchor_min_m: 8.0                   # inclusive
+  anchor_max_m: 40.0                  # inclusive
+
+alignment:
+  rel_transform: inverse              # D_rel = 1 / clip(D_raw, raw_clip_min)
+  raw_clip_min: 1.0e-6
+  ratio_eps: 1.0e-8                   # r = Z_geo / (D_rel + eps); skip D_rel <= 1e-8
+  iqr_k: 1.5                          # numpy linear percentiles
+  iqr_degenerate_threshold: 1.0e-12   # if IQR < threshold, keep all ratios
+  min_ratios: 8
+  min_ratios_checked: [before_iqr, after_iqr]
+  estimator: median
+
+segmentation:                         # TwinLiteNet++, two separate checkpoints
+  input_w: 640
+  input_h: 360
+  preprocess: bgr_to_rgb_div255       # no mean/std normalisation
+  resize_interpolation: linear
+  prob_upsample: bilinear_align_corners_false
+  road_head_index: 0                  # from the drivable-area checkpoint
+  lane_head_index: 1                  # from the lane checkpoint
+  da_threshold: 0.5
+  lane_threshold: 0.5
+  road_clean: {open_ksize: 3, close_ksize: 7, min_area: 200}
+  lane_clean: {open_ksize: 3, close_ksize: 5, min_area: 50}
+  checkpoints_sha256:
+    road: 2f4474557a48c20a149875dc1fefe15ee1355da97c91ed4357b3bf143ce4eb71
+    lane: 333e2e7939ea1aae5f6b0f42f12a20a6eccbcbc37ea87caee557319960aa0429
+
+depth_model:
+  name: depth_anything_v2
+  encoder: vits                       # "Small"; legacy code calls it "Tiny"
+  input_size: 518
+  inference: official_infer_image
+  checkpoint_sha256: 715fade13be8f229f8a70cc02066f656f2423a59effd0579197bbf57860e1378
+
+evaluation:
+  gt_projection: legacy_v1
+  crop: garg                          # the IET paper calls it "Eigen crop"
+  gt_min_exclusive_m: 1.0
+  gt_max_exclusive_m: 80.0
+  pred_valid: finite_and_positive
+  clip_before_metrics: {min_m: 1.0, max_m: 80.0, targets: [gt, pred]}
+  record_clip_fraction: true          # new in metric_grounding; does not change metrics
+  min_valid_pixels: 50
+  metrics: [AbsRel, RMSE, delta1]
+  aggregation: per_frame_then_arithmetic_mean
+  paired_mask: common                 # identical frames and pixels across methods
+
+acceptance:
+  table3:
+    2011_09_26_drive_0005_sync: {frames: 146, AbsRel: 0.1363, RMSE: 6.00, delta1: 0.8651}
+    2011_09_26_drive_0009_sync: {frames: 443, AbsRel: 0.1228, RMSE: 6.28, delta1: 0.8866}
+  absrel_tolerance_pp: 0.1
+  l1_metric_tolerance: 1.0e-9
