@@ -8,7 +8,10 @@ from metric_grounding.eval.crops import crop_bounds, crop_mask
 from metric_grounding.eval.metrics import (clip_fractions, common_valid_mask, compute_metrics,
                                            evaluate_paired_frame, gt_valid_mask, mask_sha256,
                                            mean_over_frames, positive_valid_mask)
-from metric_grounding.geometry.alignment import rel_from_raw, scaled_depth_from_raw
+from metric_grounding.eval.protocols import (LEGACY_PAIRED, STANDARD_EIGEN, get_protocol,
+                                             legacy_paired_mask, standard_eigen_mask)
+from metric_grounding.geometry.alignment import rel_from_raw
+from metric_grounding.legacy_v1.candidate_depth import scaled_depth_from_raw
 
 
 class TestCrops(unittest.TestCase):
@@ -135,6 +138,38 @@ class TestPaired(unittest.TestCase):
         gt = np.full((5, 5), 10.0)
         with self.assertRaises(ValueError):
             evaluate_paired_frame(gt, {"a": gt}, np.ones((5, 5), bool), min_valid_pixels=26)
+
+
+class TestProtocols(unittest.TestCase):
+    def test_registry(self):
+        self.assertIs(get_protocol("legacy_paired"), LEGACY_PAIRED)
+        self.assertIs(get_protocol("standard_eigen"), STANDARD_EIGEN)
+        with self.assertRaises(ValueError):
+            get_protocol("eigen")
+
+    def test_both_use_garg_crop(self):
+        self.assertEqual(LEGACY_PAIRED.crop, "garg")
+        self.assertEqual(STANDARD_EIGEN.crop, "garg")
+        self.assertEqual(LEGACY_PAIRED.raw_min_exclusive, 1e-6)
+        self.assertIsNone(STANDARD_EIGEN.raw_min_exclusive)
+        self.assertTrue(LEGACY_PAIRED.implemented)
+        self.assertFalse(STANDARD_EIGEN.implemented)
+
+    def test_legacy_paired_mask_depends_on_raw_and_preds(self):
+        gt = np.full((375, 1242), 10.0)
+        raw = np.full_like(gt, 0.1)
+        raw[200, 100] = 0.0       # raw zero -> excluded
+        raw[201, 100] = 1e-6      # raw at threshold -> excluded (strict)
+        pred = np.full_like(gt, 5.0)
+        pred[202, 100] = np.nan   # invalid prediction -> excluded
+        m = legacy_paired_mask(gt, raw, {"a": pred})
+        self.assertEqual(int(m.sum()), (371 - 153) * (1197 - 44) - 3)
+        self.assertFalse(m[200, 100] or m[201, 100] or m[202, 100])
+        np.testing.assert_array_equal(m & ~crop_mask(375, 1242, "garg"), False)
+
+    def test_standard_eigen_reserved(self):
+        with self.assertRaises(NotImplementedError):
+            standard_eigen_mask(np.ones((3, 3)))
 
 
 class TestScaledDepth(unittest.TestCase):

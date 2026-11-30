@@ -24,7 +24,8 @@ from metric_grounding.eval.crops import crop_mask
 from metric_grounding.eval.metrics import (common_valid_mask, compute_metrics,
                                            evaluate_paired_frame, mean_over_frames,
                                            positive_valid_mask)
-from metric_grounding.geometry.alignment import scaled_depth_from_raw
+from metric_grounding.eval.protocols import legacy_paired_mask
+from metric_grounding.legacy_v1.candidate_depth import scaled_depth_from_raw
 from metric_grounding.utils.config import load_yaml
 from metric_grounding.utils.hashing import sha256_file
 
@@ -126,11 +127,10 @@ class TestReferenceEvaluationReplay(unittest.TestCase):
             raw = np.load(raw_dir / f"{stem}.npy", allow_pickle=False).astype(np.float64)
             met = np.load(met_dir / f"{stem}_raw_depth_meter.npy",
                           allow_pickle=False).astype(np.float64)
-            mask = common_valid_mask(gt, [positive_valid_mask(raw, 1e-6),
-                                          positive_valid_mask(met, 1e-8)], crop="garg")
             s_geo = float(row["s_geo"])
-            out = evaluate_paired_frame(gt, {"m1": scaled_depth_from_raw(raw, s_geo),
-                                             "metric": met}, mask)
+            preds = {"m1": scaled_depth_from_raw(raw, s_geo), "metric": met}
+            mask = legacy_paired_mask(gt, raw, preds)
+            out = evaluate_paired_frame(gt, preds, mask)
             self.assertEqual(out["common_pixels"], int(row["common_pixels"]), stem)
             self.assertEqual(out["mask_sha256"], row["mask_sha256"], stem)
             for k in ("m1_AbsRel", "m1_RMSE", "m1_delta1",
