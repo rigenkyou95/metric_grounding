@@ -1,0 +1,9 @@
+# Pin line endings so behaviour does not depend on the shell or on core.autocrlf.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.pdf binary
+*.png binary
+*.npy binary
+*.npz binary
+*.pth binary
