@@ -22,7 +22,8 @@ import numpy as np
 
 from metric_grounding.eval.crops import crop_mask
 from metric_grounding.eval.metrics import (common_valid_mask, compute_metrics,
-                                           evaluate_paired_frame, positive_valid_mask)
+                                           evaluate_paired_frame, mean_over_frames,
+                                           positive_valid_mask)
 from metric_grounding.geometry.alignment import scaled_depth_from_raw
 from metric_grounding.utils.config import load_yaml
 from metric_grounding.utils.hashing import sha256_file
@@ -31,6 +32,12 @@ REPO = Path(__file__).resolve().parents[1]
 EVAL_SHA256 = "083ff7515dc2b9517cb97fec5258c199baafc0bd5da7cc67be9d270f663a2a70"
 REPRO_SHA256 = "8a604575b88a3fa7fcc9f63724d289475ae8433b8ce9ed7e7c1adec4b09908d6"
 L1_TOL = 1e-9  # protocol acceptance.l1_metric_tolerance
+
+# Revised IET manuscript, Table 3, geometry candidate (AbsRel and delta1 in %, RMSE in m).
+TABLE3 = {
+    "2011_09_26_drive_0005_sync": {"frames": 146, "AbsRel": 13.63, "RMSE": 6.00, "delta1": 86.51},
+    "2011_09_26_drive_0009_sync": {"frames": 443, "AbsRel": 12.28, "RMSE": 6.28, "delta1": 88.66},
+}
 
 
 def _paths():
@@ -112,6 +119,7 @@ class TestReferenceEvaluationReplay(unittest.TestCase):
         raw_dir = Path(P["cached_relative_depth"]) / seq / "npy"
         met_dir = Path(P["cached_dav2_metric"][seq])
         worst = 0.0
+        outs = []
         for row in rows:
             stem = row["frame"]
             gt = np.load(gt_dir / f"{stem}.npy", allow_pickle=False).astype(np.float64)
@@ -130,17 +138,32 @@ class TestReferenceEvaluationReplay(unittest.TestCase):
                 d = abs(out[k] - float(row[k]))
                 worst = max(worst, d)
                 self.assertLessEqual(d, L1_TOL, f"{stem} {k}: {out[k]} vs {row[k]}")
-        return len(rows), worst
+            outs.append(out)
+        return outs, worst
+
+    def _check_table3(self, seq, outs):
+        """Sequence means of the replayed candidate, rounded to 2 decimals, equal Table 3."""
+        target = TABLE3[seq]
+        self.assertEqual(len(outs), target["frames"])
+        means = mean_over_frames(outs, ["m1_AbsRel", "m1_RMSE", "m1_delta1"])
+        got = {"AbsRel": round(100.0 * means["m1_AbsRel"], 2),
+               "RMSE": round(means["m1_RMSE"], 2),
+               "delta1": round(100.0 * means["m1_delta1"], 2)}
+        for k in ("AbsRel", "RMSE", "delta1"):
+            self.assertEqual(got[k], target[k], f"{seq} {k}: unrounded {means}")
+        return means
 
     def test_0005(self):
-        n, worst = self._replay("2011_09_26_drive_0005_sync")
-        self.assertEqual(n, 146)
-        print(f"\n[replay 0005] frames={n} max_abs_metric_diff={worst:.3e}")
+        seq = "2011_09_26_drive_0005_sync"
+        outs, worst = self._replay(seq)
+        means = self._check_table3(seq, outs)
+        print(f"\n[replay 0005] frames={len(outs)} max_abs_metric_diff={worst:.3e} means={means}")
 
     def test_0009(self):
-        n, worst = self._replay("2011_09_26_drive_0009_sync")
-        self.assertEqual(n, 443)
-        print(f"\n[replay 0009] frames={n} max_abs_metric_diff={worst:.3e}")
+        seq = "2011_09_26_drive_0009_sync"
+        outs, worst = self._replay(seq)
+        means = self._check_table3(seq, outs)
+        print(f"\n[replay 0009] frames={len(outs)} max_abs_metric_diff={worst:.3e} means={means}")
 
 
 if __name__ == "__main__":
