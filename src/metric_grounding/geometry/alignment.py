@@ -33,6 +33,25 @@ def rel_from_raw(raw: np.ndarray, raw_clip_min: float = 1e-6) -> np.ndarray:
     return out
 
 
+def scaled_depth_from_raw(raw: np.ndarray, scale: float,
+                          raw_min_exclusive: float = 1e-6) -> np.ndarray:
+    """Metric depth ``scale / raw`` (float64) from the disparity-like DA V2 output.
+
+    Computed as a division, exactly as the Phase 0 reference evaluates the candidate
+    (controlled_reproduction.py L90-93: ``s_geo / raw``); ``scale * rel_from_raw(raw)`` can
+    differ in the last bits. Pixels with non-finite raw or ``raw <= raw_min_exclusive`` are
+    NaN (the paired evaluation excludes them through the same threshold).
+    """
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError(f"scale must be finite and positive, got {scale}")
+    raw = np.asarray(raw, dtype=np.float64)
+    out = np.full(raw.shape, np.nan, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        valid = np.isfinite(raw) & (raw > raw_min_exclusive)
+    out[valid] = float(scale) / raw[valid]
+    return out
+
+
 def iqr_keep_mask(values: np.ndarray, k: float = 1.5,
                   degenerate_threshold: float = 1e-12) -> np.ndarray:
     """Keep values inside [Q1 - k*IQR, Q3 + k*IQR] (numpy linear percentiles).
