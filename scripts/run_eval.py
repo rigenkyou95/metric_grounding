@@ -9,7 +9,7 @@ frames with GT and a metric prediction, then only frames with a valid candidate.
 Usage:
     python scripts/run_eval.py --candidates outputs/<run>_candidates_l1
 
-Output: outputs/<YYYYMMDD-HHMMSS>_eval_l1/
+Output: outputs/<YYYYMMDD-HHMMSS>_eval_<level>/
     manifest.json, config.yaml, run.log, input_sha256.json,
     <sequence>/paired_per_frame.csv, summary.json
 """
@@ -86,7 +86,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--candidates", required=True, help="run directory of run_candidates.py")
     ap.add_argument("--paths", default="configs/paths.yaml")
-    ap.add_argument("--name", default="eval_l1")
+    ap.add_argument("--name", default=None)
     args = ap.parse_args()
 
     cand_dir = (REPO / args.candidates).resolve()
@@ -95,14 +95,16 @@ def main() -> int:
         raise RuntimeError(f"candidate run {cand_dir} did not complete")
     paths = load_yaml(REPO / args.paths)
     sequences = cand_manifest["config"]["sequences"]
-    config = {"stage": "evaluation", "protocol": LEGACY_PAIRED.name,
+    level = cand_manifest["config"]["level"]
+    name = args.name or f"eval_{level.lower()}"
+    config = {"stage": "evaluation", "level": level, "protocol": LEGACY_PAIRED.name,
               "evaluation_protocol": dataclasses.asdict(LEGACY_PAIRED),
               "gt_projection": "legacy_v1 (cached npy, verified bitwise in Phase 0 step 4)",
               "candidate_run": str(cand_dir),
               "candidate_manifest_sha256": sha256_file(cand_dir / "manifest.json"),
               "sequences": sequences, "paths": paths}
 
-    run_dir = make_run_dir(REPO / paths["outputs_root"], args.name)
+    run_dir = make_run_dir(REPO / paths["outputs_root"], name)
     log = logging.getLogger("run_eval")
     log.setLevel(logging.INFO)
     fh = logging.FileHandler(run_dir / "run.log", encoding="utf-8")
@@ -110,7 +112,7 @@ def main() -> int:
     log.addHandler(fh)
     log.addHandler(logging.StreamHandler(sys.stdout))
     dump_yaml(config, run_dir / "config.yaml")
-    manifest = build_manifest(run_name=args.name, argv=sys.argv, config=config,
+    manifest = build_manifest(run_name=name, argv=sys.argv, config=config,
                               repo_root=REPO, checkpoints={}, seed=None)
     status, inputs, summaries, frames = "failed", {}, {}, []
     try:

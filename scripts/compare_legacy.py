@@ -1,4 +1,4 @@
-"""Phase 0 L1 acceptance: compare a candidate run and an evaluation run with the reference.
+"""Phase 0 acceptance: compare a candidate run and an evaluation run with the reference.
 
 Reference (primary): reproducibility_verified/<short>/candidate_per_frame.csv and
 paired_per_frame.csv. Criteria (CLAUDE.md Section 7, L1):
@@ -6,12 +6,16 @@ paired_per_frame.csv. Criteria (CLAUDE.md Section 7, L1):
   and bitwise-identical ``s_geo`` and z statistics (compared as parsed floats, exact);
 - evaluation: identical paired frame set, ``s_geo``, ``common_pixels``, ``mask_sha256``;
   metrics within ``acceptance.l1_metric_tolerance`` (1e-9).
+- L2 (re-run segmentation): all differences above are still counted and reported, but the
+  pass criteria are identical valid-candidate frame sets, identical paired frame sets, and
+  sequence-mean m1 AbsRel within ``acceptance.absrel_tolerance_pp`` percentage points.
+  If the candidate run saved masks, they are compared pixel by pixel with the stored ones.
 
 Usage:
     python scripts/compare_legacy.py --candidates outputs/<run>_candidates_l1 \
         --eval outputs/<run>_eval_l1
 
-Output: outputs/<YYYYMMDD-HHMMSS>_compare_l1/ with manifest.json, config.yaml,
+Output: outputs/<YYYYMMDD-HHMMSS>_compare_<level>/ with manifest.json, config.yaml,
 report.json and per-sequence difference CSVs. Exit code 0 only if every check passes.
 """
 
@@ -22,6 +26,8 @@ import csv
 import json
 import sys
 from pathlib import Path
+
+import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
@@ -88,6 +94,26 @@ def compare_eval(new, ref, tol):
     return diffs, worst
 
 
+def compare_masks(new_dir: Path, ref_dir: Path):
+    """Per-frame pixel differences between saved and reference road/lane masks."""
+    frames = sorted(p.stem for p in ref_dir.glob("*.npz"))
+    if frames != sorted(p.stem for p in new_dir.glob("*.npz")):
+        return {"same_frame_set": False}
+    out = {"same_frame_set": True, "frames": len(frames)}
+    for key in ("road", "lane"):
+        counts = []
+        for f in frames:
+            with np.load(new_dir / f"{f}.npz") as a, np.load(ref_dir / f"{f}.npz") as b:
+                counts.append(int(np.count_nonzero(a[key] != b[key])))
+        out[key] = {"frames_differing": sum(c > 0 for c in counts),
+                    "max_pixels_differing": max(counts), "total_pixels_differing": sum(counts)}
+    return out
+
+
+def mean_absrel(rows):
+    return float(np.mean([float(r["m1_AbsRel"]) for r in rows.values()]))
+
+
 def write_diffs(path: Path, diffs):
     with open(path, "x", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["frame", "field", "new", "ref"])
@@ -101,23 +127,27 @@ def main() -> int:
     ap.add_argument("--eval", required=True)
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--protocol", default="configs/protocols/iet_kitti_v1.yaml")
-    ap.add_argument("--name", default="compare_l1")
+    ap.add_argument("--name", default=None)
     args = ap.parse_args()
 
     paths = load_yaml(REPO / args.paths)
     protocol = load_yaml(REPO / args.protocol)
     tol = float(protocol["acceptance"]["l1_metric_tolerance"])
+    absrel_tol_pp = float(protocol["acceptance"]["absrel_tolerance_pp"])
     cand_dir, eval_dir = (REPO / args.candidates).resolve(), (REPO / args.eval).resolve()
+    level = json.loads((cand_dir / "manifest.json").read_text(encoding="utf-8"))["config"]["level"]
+    name = args.name or f"compare_{level.lower()}"
     ref_root = Path(paths["legacy"]["reference_primary"])
     sequences = list(protocol["sequences"])
-    config = {"stage": "compare_legacy", "level": "L1", "candidate_run": str(cand_dir),
+    config = {"stage": "compare_legacy", "level": level, "candidate_run": str(cand_dir),
               "eval_run": str(eval_dir), "reference": str(ref_root), "metric_tolerance": tol,
+              "absrel_tolerance_pp": absrel_tol_pp,
               "candidate_manifest_sha256": sha256_file(cand_dir / "manifest.json"),
               "eval_manifest_sha256": sha256_file(eval_dir / "manifest.json")}
 
-    run_dir = make_run_dir(REPO / paths["outputs_root"], args.name)
+    run_dir = make_run_dir(REPO / paths["outputs_root"], name)
     dump_yaml(config, run_dir / "config.yaml")
-    manifest = build_manifest(run_name=args.name, argv=sys.argv, config=config,
+    manifest = build_manifest(run_name=name, argv=sys.argv, config=config,
                               repo_root=REPO, checkpoints={}, seed=None)
     report, passed = {}, True
     for seq in sequences:
@@ -130,21 +160,36 @@ def main() -> int:
         ediffs, worst = compare_eval(new_p, ref_p, tol)
         write_diffs(run_dir / f"{seq}_candidate_diffs.csv", cdiffs)
         write_diffs(run_dir / f"{seq}_eval_diffs.csv", ediffs)
-        ok = not cdiffs and not ediffs
+        new_valid = {f for f, r in new_c.items() if r["candidate_valid"] == "1"}
+        ref_valid = {f for f, r in ref_c.items() if r["candidate_valid"] == "1"}
+        absrel_diff_pp = 100.0 * abs(mean_absrel(new_p) - mean_absrel(ref_p))
+        if level == "L1":
+            ok = not cdiffs and not ediffs
+        else:
+            ok = (new_valid == ref_valid and set(new_p) == set(ref_p)
+                  and absrel_diff_pp <= absrel_tol_pp)
         passed &= ok
+        mask_dir = cand_dir / seq / "masks"
+        masks = compare_masks(mask_dir, ref_root / short / "masks") if mask_dir.is_dir() else None
         report[seq] = {"candidate_frames": {"new": len(new_c), "ref": len(ref_c)},
                        "valid_candidates": {
                            "new": sum(r["candidate_valid"] == "1" for r in new_c.values()),
                            "ref": sum(r["candidate_valid"] == "1" for r in ref_c.values())},
                        "paired_frames": {"new": len(new_p), "ref": len(ref_p)},
                        "candidate_differences": len(cdiffs), "eval_differences": len(ediffs),
-                       "max_abs_metric_diff": worst, "passed": ok}
+                       "max_abs_metric_diff": worst,
+                       "same_valid_candidate_set": new_valid == ref_valid,
+                       "same_paired_frame_set": set(new_p) == set(ref_p),
+                       "m1_mean_AbsRel": {"new": mean_absrel(new_p), "ref": mean_absrel(ref_p),
+                                          "abs_diff_pp": absrel_diff_pp},
+                       "masks": masks, "passed": ok}
         print(f"{seq}: {'PASS' if ok else 'FAIL'} {report[seq]}")
-    report["L1_passed"] = passed
+    report["level"] = level
+    report["passed"] = passed
     (run_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     manifest["extra"] = {"report": report}
     write_manifest(run_dir, finalize_manifest(manifest, "completed"))
-    print(f"run directory: {run_dir}; L1 {'PASSED' if passed else 'FAILED'}")
+    print(f"run directory: {run_dir}; {level} {'PASSED' if passed else 'FAILED'}")
     return 0 if passed else 1
 
 

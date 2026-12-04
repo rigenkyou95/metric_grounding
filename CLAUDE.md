@@ -118,6 +118,8 @@ baseline in new work:
   - `mg-repro`: matches the legacy venv (Python 3.10.11, torch 2.2.2+cu121,
     torchvision 0.17.2) with **exactly one** OpenCV package, version pinned. The pinned
     version is decided empirically by comparing segmentation masks with the stored masks.
+    OpenCV pinned to opencv-python-headless 4.11.0.86 (2026-12-04: re-run masks bitwise
+    identical to the reference for all 601 frames).
   - `mg-fm`: for metric foundation models (likely torch >= 2.5); kept separate from `mg-repro`.
 - Design all experiments for one 12 GB GPU: batch size 1 inference is fine; avoid full
   dataset training unless approved.
