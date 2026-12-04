@@ -1,7 +1,8 @@
 """Evaluation stage: paired metrics of a candidate run against LiDAR (``legacy_paired``).
 
 Reads the per-frame candidates of a finished ``run_candidates.py`` run, the cached legacy_v1
-GT, the cached DA V2 relative depth and the cached DA-V2 Metric predictions, and evaluates
+GT, the DA V2 relative depth (cached npy for L1/L2; the candidate run's own re-inferred
+``depth_rel`` for L3) and the cached DA-V2 Metric predictions, and evaluates
 the geometry candidate ("m1") and DA-V2 Metric ("metric") on one common mask per frame, as
 in the reference (reproducibility_verified/controlled_reproduction.py L83-97):
 frames with GT and a metric prediction, then only frames with a valid candidate.
@@ -47,10 +48,9 @@ def read_candidates(path: Path):
         return list(csv.DictReader(f))
 
 
-def evaluate_sequence(seq, cand_rows, paths, inputs, log):
+def evaluate_sequence(seq, cand_rows, paths, raw_dir, inputs, log):
     legacy = paths["legacy"]
     gt_dir = Path(legacy["cached_gt_depth"]) / seq / "npy"
-    raw_dir = Path(legacy["cached_relative_depth"]) / seq / "npy"
     met_dir = Path(legacy["cached_dav2_metric"][seq])
     matched = [r for r in cand_rows if (gt_dir / f"{r['frame']}.npy").exists()
                and (met_dir / f"{r['frame']}_raw_depth_meter.npy").exists()]
@@ -97,10 +97,19 @@ def main() -> int:
     sequences = cand_manifest["config"]["sequences"]
     level = cand_manifest["config"]["level"]
     name = args.name or f"eval_{level.lower()}"
+    depth_source = cand_manifest["config"]["depth_source"]
+    if depth_source == "dav2_rerun":
+        raw_dirs = {s: cand_dir / s / "depth_rel" for s in sequences}
+    elif depth_source == "cached_relative_depth":
+        raw_dirs = {s: Path(paths["legacy"]["cached_relative_depth"]) / s / "npy"
+                    for s in sequences}
+    else:
+        raise ValueError(f"unknown depth_source {depth_source}")
     config = {"stage": "evaluation", "level": level, "protocol": LEGACY_PAIRED.name,
               "evaluation_protocol": dataclasses.asdict(LEGACY_PAIRED),
               "gt_projection": "legacy_v1 (cached npy, verified bitwise in Phase 0 step 4)",
-              "candidate_run": str(cand_dir),
+              "candidate_run": str(cand_dir), "depth_source": depth_source,
+              "relative_depth_dirs": {s: str(d) for s, d in raw_dirs.items()},
               "candidate_manifest_sha256": sha256_file(cand_dir / "manifest.json"),
               "sequences": sequences, "paths": paths}
 
@@ -120,7 +129,7 @@ def main() -> int:
             cand_csv = cand_dir / seq / "candidate_per_frame.csv"
             inputs[str(cand_csv)] = sha256_file(cand_csv)
             rows, summaries[seq] = evaluate_sequence(seq, read_candidates(cand_csv), paths,
-                                                     inputs, log)
+                                                     raw_dirs[seq], inputs, log)
             frames += [f"{seq}/{r['frame']}" for r in rows]
             (run_dir / seq).mkdir()
             with open(run_dir / seq / "paired_per_frame.csv", "x", newline="",

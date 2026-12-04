@@ -10,6 +10,9 @@ paired_per_frame.csv. Criteria (CLAUDE.md Section 7, L1):
   pass criteria are identical valid-candidate frame sets, identical paired frame sets, and
   sequence-mean m1 AbsRel within ``acceptance.absrel_tolerance_pp`` percentage points.
   If the candidate run saved masks, they are compared pixel by pixel with the stored ones.
+- L3 (re-run segmentation and DA V2): pass criterion is sequence-mean m1 AbsRel within
+  ``acceptance.absrel_tolerance_pp``; frame-set equality is reported. The re-inferred
+  relative depth is compared with the cached npy (max abs difference, frames differing).
 
 Usage:
     python scripts/compare_legacy.py --candidates outputs/<run>_candidates_l1 \
@@ -110,6 +113,26 @@ def compare_masks(new_dir: Path, ref_dir: Path):
     return out
 
 
+def compare_depth(new_dir: Path, cached_dir: Path):
+    """Max abs difference between re-inferred and cached DA V2 relative depth."""
+    new = sorted(p.stem for p in new_dir.glob("*.npy"))
+    cached = sorted(p.stem for p in cached_dir.glob("*.npy"))
+    common = sorted(set(new) & set(cached))
+    worst, differing, shape_mismatch = 0.0, 0, 0
+    for f in common:
+        a = np.load(new_dir / f"{f}.npy", allow_pickle=False)
+        b = np.load(cached_dir / f"{f}.npy", allow_pickle=False)
+        if a.shape != b.shape:
+            shape_mismatch += 1
+            continue
+        d = float(np.max(np.abs(a.astype(np.float64) - b.astype(np.float64))))
+        worst = max(worst, d)
+        differing += int(d > 0 or a.dtype != b.dtype)
+    return {"new_frames": len(new), "cached_frames": len(cached), "common_frames": len(common),
+            "same_frame_set": new == cached, "shape_mismatch": shape_mismatch,
+            "frames_differing": differing, "max_abs_diff": worst}
+
+
 def mean_absrel(rows):
     return float(np.mean([float(r["m1_AbsRel"]) for r in rows.values()]))
 
@@ -165,12 +188,18 @@ def main() -> int:
         absrel_diff_pp = 100.0 * abs(mean_absrel(new_p) - mean_absrel(ref_p))
         if level == "L1":
             ok = not cdiffs and not ediffs
+        elif level == "L3":
+            ok = absrel_diff_pp <= absrel_tol_pp
         else:
             ok = (new_valid == ref_valid and set(new_p) == set(ref_p)
                   and absrel_diff_pp <= absrel_tol_pp)
         passed &= ok
         mask_dir = cand_dir / seq / "masks"
         masks = compare_masks(mask_dir, ref_root / short / "masks") if mask_dir.is_dir() else None
+        depth_dir = cand_dir / seq / "depth_rel"
+        depth = (compare_depth(depth_dir,
+                               Path(paths["legacy"]["cached_relative_depth"]) / seq / "npy")
+                 if depth_dir.is_dir() else None)
         report[seq] = {"candidate_frames": {"new": len(new_c), "ref": len(ref_c)},
                        "valid_candidates": {
                            "new": sum(r["candidate_valid"] == "1" for r in new_c.values()),
@@ -182,7 +211,7 @@ def main() -> int:
                        "same_paired_frame_set": set(new_p) == set(ref_p),
                        "m1_mean_AbsRel": {"new": mean_absrel(new_p), "ref": mean_absrel(ref_p),
                                           "abs_diff_pp": absrel_diff_pp},
-                       "masks": masks, "passed": ok}
+                       "masks": masks, "relative_depth": depth, "passed": ok}
         print(f"{seq}: {'PASS' if ok else 'FAIL'} {report[seq]}")
     report["level"] = level
     report["passed"] = passed

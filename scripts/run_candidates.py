@@ -5,6 +5,8 @@ Levels (CLAUDE.md Section 7):
   (reproducibility_verified/<seq>/masks/*.npz) + cached DA V2 relative-depth npy.
 - L2: segmentation re-run here with TwinLiteNet++ (masks saved in the run directory)
   + cached DA V2 relative-depth npy. The reference masks are unreadable in L2.
+- L3: segmentation and DA V2 (vits) both re-run here; masks and relative depth are saved in
+  the run directory. The reference masks and the cached relative depth are unreadable.
 
 The whole stage runs under ``GroundTruthGuard``: LiDAR, cached GT, metric-model predictions
 and every reference result file are unreadable, and evaluation code cannot be imported.
@@ -12,10 +14,12 @@ and every reference result file are unreadable, and evaluation code cannot be im
 Usage (from the repository root, in the mg-repro environment):
     python scripts/run_candidates.py                 # L1
     python scripts/run_candidates.py --level L2      # needs a CUDA GPU
+    python scripts/run_candidates.py --level L3      # needs a CUDA GPU
 
 Output: outputs/<YYYYMMDD-HHMMSS>_candidates_<level>/
     manifest.json, config.yaml, run.log, input_sha256.json,
-    <sequence>/candidate_per_frame.csv, (L2) <sequence>/masks/<frame>.npz
+    <sequence>/candidate_per_frame.csv, (L2, L3) <sequence>/masks/<frame>.npz,
+    (L3) <sequence>/depth_rel/<frame>.npy
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ def build_guard(paths, sequences, level) -> GroundTruthGuard:
 
     L1: within the primary reference only the stored masks stay readable.
     L2: the whole primary reference is forbidden, masks included.
+    L3: additionally the cached relative depth is forbidden.
     """
     legacy = paths["legacy"]
     ref = Path(legacy["reference_primary"])
@@ -63,9 +68,11 @@ def build_guard(paths, sequences, level) -> GroundTruthGuard:
         _, drive_dir = drive_dirs(paths["kitti_raw_root"], seq)
         dirs.append(drive_dir / "velodyne_points")
         dirs.append(ref.parent / f"{short_id(seq)}_M1_geometry_fixed")
-    if level == "L2":
+    if level in ("L2", "L3"):
         dirs.append(ref)
         files = []
+        if level == "L3":
+            dirs.append(legacy["cached_relative_depth"])
     else:
         files = [p for p in ref.rglob("*") if p.is_file() and p.parent.name != "masks"]
     return GroundTruthGuard(forbidden_dirs=dirs, forbidden_files=files)
@@ -78,7 +85,7 @@ def write_rows(path: Path, rows) -> None:
         writer.writerows(rows)  # None is written as an empty field
 
 
-def run_sequence(seq, level, segmenter, paths, protocol, out_dir, inputs, log):
+def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, inputs, log):
     import cv2  # local: only needed for L2 image reading
 
     _, drive_dir = drive_dirs(paths["kitti_raw_root"], seq)
@@ -89,9 +96,14 @@ def run_sequence(seq, level, segmenter, paths, protocol, out_dir, inputs, log):
     seq_dir = out_dir / seq
     seq_dir.mkdir()
 
-    # Frame set as in the reference: images that have a relative-depth map.
-    stems = sorted({p.stem for p in image_dir.glob("*.png")}
-                   & {p.stem for p in raw_dir.glob("*.npy")})
+    if level == "L3":
+        # All images (the legacy DA V2 batch script processed every image_02 frame).
+        stems = sorted(p.stem for p in image_dir.glob("*.png"))
+        (seq_dir / "depth_rel").mkdir()
+    else:
+        # Frame set as in the reference: images that have a relative-depth map.
+        stems = sorted({p.stem for p in image_dir.glob("*.png")}
+                       & {p.stem for p in raw_dir.glob("*.npy")})
     if level == "L1":
         if stems != sorted(p.stem for p in ref_mask_dir.glob("*.npz")):
             raise RuntimeError(f"{seq}: mask frames differ from image/depth frames")
@@ -101,22 +113,28 @@ def run_sequence(seq, level, segmenter, paths, protocol, out_dir, inputs, log):
 
     rows = []
     for stem in stems:
-        raw_path = raw_dir / f"{stem}.npy"
-        inputs[str(raw_path)] = sha256_file(raw_path)
+        image = None
+        if level != "L1":
+            img_path = image_dir / f"{stem}.png"
+            inputs[str(img_path)] = sha256_file(img_path)
+            image = cv2.imread(str(img_path))
+            if image is None:
+                raise RuntimeError(f"cannot read {img_path}")
+        if level == "L3":
+            raw = depth_model(image)
+            np.save(seq_dir / "depth_rel" / f"{stem}.npy", raw)
+        else:
+            raw_path = raw_dir / f"{stem}.npy"
+            inputs[str(raw_path)] = sha256_file(raw_path)
+            raw = np.load(raw_path, allow_pickle=False).astype(np.float32)
         if level == "L1":
             mask_path = ref_mask_dir / f"{stem}.npz"
             inputs[str(mask_path)] = sha256_file(mask_path)
             with np.load(mask_path, allow_pickle=False) as z:
                 road, lane = z["road"], z["lane"]
         else:
-            img_path = image_dir / f"{stem}.png"
-            inputs[str(img_path)] = sha256_file(img_path)
-            image = cv2.imread(str(img_path))
-            if image is None:
-                raise RuntimeError(f"cannot read {img_path}")
             road, lane, _ = segmenter(image)
             np.savez_compressed(seq_dir / "masks" / f"{stem}.npz", lane=lane, road=road)
-        raw = np.load(raw_path, allow_pickle=False).astype(np.float32)
         rows.append(compute_frame_candidate(stem, road, lane, raw, intr, protocol))
 
     write_rows(seq_dir / "candidate_per_frame.csv", rows)
@@ -143,9 +161,26 @@ def build_segmenter(paths, protocol, log):
                        "twinlitenetpp_lane": weights["lane"]}
 
 
+def build_depth_model(paths, protocol, log):
+    """DA V2 relative (vits) on CUDA; checkpoint hash verified against the protocol."""
+    from metric_grounding.models.depth_anything_v2 import DepthAnythingV2Relative
+
+    dm = protocol["depth_model"]
+    if dm["name"] != "depth_anything_v2" or dm["encoder"] != "vits" \
+            or dm["inference"] != "official_infer_image":
+        raise ValueError("unsupported depth_model settings")
+    path = paths["weights"]["dav2_relative_vits"]
+    digest = sha256_file(path)
+    if digest != dm["checkpoint_sha256"]:
+        raise RuntimeError(f"DA V2 checkpoint hash {digest} does not match the protocol")
+    model = DepthAnythingV2Relative(path, input_size=dm["input_size"], device="cuda")
+    log.info("depth: Depth Anything V2 vits %s", path)
+    return model, {"dav2_relative_vits": path}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--level", choices=["L1", "L2"], default="L1")
+    ap.add_argument("--level", choices=["L1", "L2", "L3"], default="L1")
     ap.add_argument("--protocol", default="configs/protocols/iet_kitti_v1.yaml")
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--sequences", nargs="*", default=None)
@@ -159,8 +194,10 @@ def main() -> int:
     config = {"stage": "candidates", "level": args.level,
               "mask_source": ("reference_primary_masks" if args.level == "L1"
                               else "twinlitenetpp_rerun"),
-              "depth_source": "cached_relative_depth", "sequences": sequences,
-              "seed": SEED if args.level == "L2" else None,
+              "depth_source": ("dav2_rerun" if args.level == "L3"
+                               else "cached_relative_depth"),
+              "sequences": sequences,
+              "seed": SEED if args.level != "L1" else None,
               "protocol": protocol, "paths": paths}
 
     run_dir = make_run_dir(REPO / paths["outputs_root"], name)
@@ -178,15 +215,18 @@ def main() -> int:
     inputs, summary, all_stems, checkpoints = {}, {}, [], {}
     try:
         with guard:
-            segmenter = None
-            if args.level == "L2":
+            segmenter, depth_model = None, None
+            if args.level in ("L2", "L3"):
                 segmenter, checkpoints = build_segmenter(paths, protocol, log)
+            if args.level == "L3":
+                depth_model, ck = build_depth_model(paths, protocol, log)
+                checkpoints.update(ck)
             manifest = build_manifest(run_name=name, argv=sys.argv, config=config,
                                       repo_root=REPO, checkpoints=checkpoints,
                                       seed=config["seed"])
             for seq in sequences:
-                stems, n_valid, intr = run_sequence(seq, args.level, segmenter, paths,
-                                                    protocol, run_dir, inputs, log)
+                stems, n_valid, intr = run_sequence(seq, args.level, segmenter, depth_model,
+                                                    paths, protocol, run_dir, inputs, log)
                 all_stems += [f"{seq}/{s}" for s in stems]
                 summary[seq] = {"frames": len(stems), "valid_candidates": n_valid,
                                 "intrinsics": intr}
@@ -209,7 +249,8 @@ def main() -> int:
                          "eval_package_imported": any(
                              m.startswith("metric_grounding.eval") for m in sys.modules)},
             "input_files": len(inputs),
-            "models_run": ["twinlitenetpp"] if args.level == "L2" else [],
+            "models_run": {"L1": [], "L2": ["twinlitenetpp"],
+                           "L3": ["twinlitenetpp", "depth_anything_v2_vits"]}[args.level],
         }
         write_manifest(run_dir, finalize_manifest(manifest, status))
         log.info("run directory: %s (%s)", run_dir, status)
