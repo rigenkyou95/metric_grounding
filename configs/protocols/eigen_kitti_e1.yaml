@@ -1,0 +1,41 @@
+# E1 protocol: KITTI Eigen test split (decisions D1-D5, docs/decisions.md; plan docs/e1_plan.md).
+# Status "draft" until the first E1 result is produced; then it is frozen and never edited
+# (a change after that needs a new protocol file). Hypothesis thresholds: CLAUDE.md Section 7.
+
+protocol_name: eigen_kitti_e1
+status: draft
+
+split:
+  name: eigen_test
+  file_key: monodepth2.eigen_test_files            # path in configs/paths.yaml
+  file_sha256: e226d4ca16e0e6e9695435014347dcf973588531330536fd8a68d298ef091a6b
+  frames: 697
+  drives: 28
+  camera: image_02                                  # all lines are "l"
+  subsets:                                          # every result is reported for both
+    all: {exclude_drives: []}
+    excl_dev: {exclude_drives: [2011_09_26_drive_0009_sync]}   # legacy development drive, 25 frames
+
+ground_truth:
+  projection: monodepth2                            # data/gt_monodepth2.py
+  reference_key: monodepth2.eigen_gt_depths
+  reference_sha256: f53dc7cea81c30105c31c879eb44a1df7be93c4172eeff42320b21332c8626fd
+  regenerate_and_verify_bitwise: true
+
+evaluation:
+  primary: standard_eigen                           # eval/protocols.py; 1 < gt < 80, clip [1, 80]
+  secondary: [standard_eigen_md2range]              # 1e-3 < gt < 80, clip [1e-3, 80]
+  crop: garg                                        # report as "Eigen split, Garg crop"
+  aggregation: mean_over_frames
+
+oracles:                                            # eval/oracles.py; analysis only
+  primary: median_ratio
+  sensitivity: [log_ls, ratio_of_medians]
+  levels: [frame, drive, global]                    # drive = pooled pixels of one drive
+
+models:                                             # D3; checkpoints and hashes added in E1-3
+  intrinsics_modes: [with_kitti_intrinsics, rgb_only]   # primary first
+  list: [unidepth_v2_vitl, moge2_vitl, depth_pro, dav2_metric_outdoor]
+
+geometry_candidate:
+  base_protocol: iet_kitti_v1                       # camera, sampling, geometry, alignment

@@ -153,7 +153,9 @@ class TestProtocols(unittest.TestCase):
         self.assertEqual(LEGACY_PAIRED.raw_min_exclusive, 1e-6)
         self.assertIsNone(STANDARD_EIGEN.raw_min_exclusive)
         self.assertTrue(LEGACY_PAIRED.implemented)
-        self.assertFalse(STANDARD_EIGEN.implemented)
+        self.assertTrue(STANDARD_EIGEN.implemented)
+        self.assertEqual(LEGACY_PAIRED.gt_projection, "legacy_v1")
+        self.assertEqual(STANDARD_EIGEN.gt_projection, "monodepth2")
 
     def test_legacy_paired_mask_depends_on_raw_and_preds(self):
         gt = np.full((375, 1242), 10.0)
@@ -167,9 +169,14 @@ class TestProtocols(unittest.TestCase):
         self.assertFalse(m[200, 100] or m[201, 100] or m[202, 100])
         np.testing.assert_array_equal(m & ~crop_mask(375, 1242, "garg"), False)
 
-    def test_standard_eigen_reserved(self):
-        with self.assertRaises(NotImplementedError):
-            standard_eigen_mask(np.ones((3, 3)))
+    def test_standard_eigen_mask_is_gt_only(self):
+        gt = np.full((375, 1242), 10.0)
+        gt[200, 100] = 80.0      # upper bound is exclusive
+        gt[201, 100] = np.nan
+        m = standard_eigen_mask(gt)
+        self.assertEqual(int(m.sum()), (371 - 153) * (1197 - 44) - 2)
+        with self.assertRaises(ValueError):
+            standard_eigen_mask(gt, LEGACY_PAIRED)
 
 
 class TestScaledDepth(unittest.TestCase):
