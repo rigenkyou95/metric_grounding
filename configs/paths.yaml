@@ -25,3 +25,19 @@ monodepth2:                       # external reference implementation (read-only
   repo_root: "E:/detected sys/monodepth2-master"
   eigen_test_files: "E:/detected sys/monodepth2-master/splits/eigen/test_files.txt"
   eigen_gt_depths: "E:/detected sys/monodepth2-master/splits/eigen/gt_depths.npz"
+
+fm_weights:                       # E1 foundation models; weights/ is git-ignored (scripts/download_e1_weights.sh)
+  unidepth_v2_vitl: "weights/unidepth_v2_vitl14"                 # HF snapshot directory
+  moge2_vitl: "weights/moge2_vitl/model.pt"
+  depth_pro: "weights/depth_pro/depth_pro.pt"
+  dav2_metric_vkitti_vits: "weights/dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vits.pth"
+  dav2_metric_vkitti_vitb: "weights/dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vitb.pth"
+  dav2_metric_vkitti_vitl: "weights/dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vitl.pth"
+
+legacy_fm_predictions:            # legacy outputs used only as reproduction targets
+  unidepth_v2_vitl: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/unidepthv2_baseline_verified/predictions"
+
+upstream_clones:                  # full upstream git clones (outside the repo), used to verify third_party/
+  UniDepth: "E:/research/external/UniDepth"
+  MoGe: "E:/research/external/MoGe"
+  ml-depth-pro: "E:/research/external/ml-depth-pro"

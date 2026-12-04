@@ -33,9 +33,26 @@ oracles:                                            # eval/oracles.py; analysis 
   sensitivity: [log_ls, ratio_of_medians]
   levels: [frame, drive, global]                    # drive = pooled pixels of one drive
 
-models:                                             # D3; checkpoints and hashes added in E1-3
-  intrinsics_modes: [with_kitti_intrinsics, rgb_only]   # primary first
-  list: [unidepth_v2_vitl, moge2_vitl, depth_pro, dav2_metric_outdoor]
+models:                                             # D3; wrappers in src/metric_grounding/models/fm_*.py
+  intrinsics_modes: [kitti, none]                   # primary first; "kitti" = P_rect_02 fx, fy, cx, cy
+  environment: mg-fm                                # docs/envs/mg-fm.freeze.txt
+  list:
+    unidepth_v2_vitl:                               # github 8d8cfe4; HF lpiccinelli/unidepth-v2-vitl14 @52b349b5
+      intrinsics_modes: [kitti, none]
+      sha256: {model.safetensors: ba73d3de735302ccc64a50f1e557122050c4b1893e6060b28dba05d6af3e67c6,
+               config.json: 09eb0ea8de53a6c9a1d428ac98c79847fe2602ea417701261f3f628099a30816}
+    moge2_vitl:                                     # github 74fbce0; HF Ruicheng/moge-2-vitl @39c4d5e9
+      intrinsics_modes: [kitti, none]               # kitti -> fov_x only (principal point not used)
+      sha256: {model.pt: 3eefd4abb2102f38f12b2d1992e5ff15e4923e5431c67dd494afe157e0111cd5}
+    depth_pro:                                      # github 9e65e4d; HF apple/DepthPro @ccd1350a; float16
+      intrinsics_modes: [kitti, none]               # kitti -> f_px = fx
+      sha256: {depth_pro.pt: 3eb35ca68168ad3d14cb150f8947a4edf85589941661fdb2686259c80685c0ce}
+    dav2_metric_vkitti_vits:                        # github e5a2732 metric_depth; HF ...-VKITTI-Small @c725b858
+      intrinsics_modes: [none]                      # no camera input
+      sha256: {depth_anything_v2_metric_vkitti_vits.pth: 9203e538d35255c90dda4b7fedb47ff33fe725497bcca3b1e53b3a65ee63f0cb}
+  candidates_not_used:                              # downloaded to identify the cached DA-V2 Metric variant
+    dav2_metric_vkitti_vitb: {sha256: 4dad67a7cc10b462bca48e6b8569c762b8eb3c1adada170a3851a6d3ba37bb3e}
+    dav2_metric_vkitti_vitl: {sha256: 239b1054a369e66da2576e9a118d6d7c12d90dc8ebe609579a9a09cd8e05fe38}
 
 geometry_candidate:
   base_protocol: iet_kitti_v1                       # camera, sampling, geometry, alignment
