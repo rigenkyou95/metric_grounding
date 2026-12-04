@@ -20,3 +20,8 @@ weights:                          # read in place from the legacy repo; hashes i
   dav2_relative_vits: "E:/detected sys/highway_perception_v2/models/ckpts/depth_anything_v2/depth_anything_v2_vits.pth"
   twinlitenetpp_road: "E:/detected sys/highway_perception_v2/models/ckpts/twinlitenetpp_geodepth/twinlitenetpp_da_best.pth"
   twinlitenetpp_lane: "E:/detected sys/highway_perception_v2/models/ckpts/twinlitenetpp_geodepth/twinlitenetpp_lanegeo_best.pth"
+
+monodepth2:                       # external reference implementation (read-only), E1 GT target
+  repo_root: "E:/detected sys/monodepth2-master"
+  eigen_test_files: "E:/detected sys/monodepth2-master/splits/eigen/test_files.txt"
+  eigen_gt_depths: "E:/detected sys/monodepth2-master/splits/eigen/gt_depths.npz"
