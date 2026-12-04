@@ -1,7 +1,7 @@
 # Phase 0 acceptance report
 
-Date: 2026-12-04. Code: commit `244d06f` (clean working tree, `dirty: false` in every
-manifest below). Environment: `D:\venvs\mg-repro` (Python 3.10.11, torch 2.2.2+cu121,
+Date: 2026-12-04. Code: commit `244d06f` for L1/L2/L3 and `de011a0` for the GT
+regeneration (clean working tree, `dirty: false` in every manifest below). Environment: `D:\venvs\mg-repro` (Python 3.10.11, torch 2.2.2+cu121,
 CUDA 12.1, cuDNN 8801, numpy 1.26.4, opencv-python-headless 4.11.0.86), NVIDIA GeForce
 RTX 4070, driver 621.40. Test suite: 117 passed.
 
@@ -16,7 +16,7 @@ Reference: legacy `outputs/kitti/revision_2026/reproducibility_verified/` (CLAUD
 | L1 | none (stored masks, cached DA V2 npy, cached GT) | per-frame `s_geo`, validity, `mask_sha256` identical; metrics within 1e-9 | **PASSED** (0 differences, max metric diff 0.0) |
 | L2 | segmentation (TwinLiteNet++) | identical valid-frame sets; AbsRel within ±0.1 pp | **PASSED** (masks bitwise identical, 0 pixels differ; AbsRel diff 0.0 pp) |
 | L3 | segmentation + DA V2 (vits) | report max abs diff vs cached npy; AbsRel within ±0.1 pp | **PASSED** (max abs depth diff 0.0 over 601 frames; AbsRel diff 0.0 pp) |
-| GT | `legacy_v1` LiDAR projection | regenerated GT bitwise identical to cached npy | **PASSED** via `tests/test_lidar_legacy.py` (154 + 443 frames); see Gaps |
+| GT | `legacy_v1` LiDAR projection | regenerated GT bitwise identical to cached npy | **PASSED** (597 of 597 frames bitwise identical, same frame sets: 0005 = 154, 0009 = 443); also covered by `tests/test_lidar_legacy.py` |
 
 At every level the full chain is bitwise identical to the reference: candidate CSVs and
 paired CSVs show zero differences, not just differences within tolerance.
@@ -28,6 +28,10 @@ paired CSVs show zero differences, not just differences within tolerance.
 | L1 | `outputs/20261204-101834_candidates_l1` | `outputs/20261204-101843_eval_l1` | `outputs/20261204-101906_compare_l1` |
 | L2 | `outputs/20261204-101909_candidates_l2` | `outputs/20261204-101941_eval_l2` | `outputs/20261204-101957_compare_l2` |
 | L3 | `outputs/20261204-102002_candidates_l3` | `outputs/20261204-102152_eval_l3` | `outputs/20261204-102218_compare_l3` |
+
+GT regeneration: `outputs/20261204-105555_gt_legacy_v1` (`scripts/regen_gt_legacy_v1.py`,
+commit `de011a0`; per-frame `gt_compare.csv`, `report.json`; regenerated npy stored there,
+frame list of 597 frames SHA256 `3cfdf02f…44b8`).
 
 Candidate frame list (601 frames: 0005 = 154, 0009 = 447) SHA256 `3ae13d03…3930`.
 Checkpoint SHA256s recorded in the L3 manifest match CLAUDE.md 3.4
@@ -59,8 +63,6 @@ Rounded m1 values equal revised IET Table 3 (0005: 13.63 %, 6.00 m, 86.51 %;
 
 ## Gaps and caveats
 
-- The `legacy_v1` GT check is a unit test, not a run directory with a manifest. If a
-  manifest-backed record is wanted, a small `scripts/regen_gt_legacy_v1.py` can write one.
 - DA V2 Metric predictions are cached only; their generation script and command are
   missing (CLAUDE.md 3.4). They are a reproduced baseline, not a re-computed one.
 - Reproduction is shown on one machine and one GPU/driver; bitwise identity on other
