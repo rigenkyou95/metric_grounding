@@ -11,6 +11,8 @@ machine.
   (kinds median_ratio [primary], log_ls, ratio_of_medians); see eval/headroom.py.
 - Secondary protocol ``standard_eigen_md2range``: raw only.
 - Summaries for every subset of the E1 protocol (``all``, ``excl_dev``).
+- ``--eval-crop-aspect A`` (E1-4b): GT outside the full-height centre strip with W'/H = A is
+  set to 0 (invalid), so every method is scored only inside that strip.
 
 Usage:
     python scripts/run_e1_headroom.py --pred unidepth_kitti=outputs/<run> --pred ...
@@ -34,6 +36,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 import numpy as np  # noqa: E402
 
+from metric_grounding.data.image_crop import center_crop_columns  # noqa: E402
 from metric_grounding.data.gt_monodepth2 import (project_velodyne_monodepth2,  # noqa: E402
                                                  rect_image_size)
 from metric_grounding.data.kitti_calib import load_kitti_calib  # noqa: E402
@@ -81,6 +84,8 @@ def main() -> int:
     ap.add_argument("--pred", action="append", required=True, help="label=run_dir")
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--name", default="e1_headroom")
+    ap.add_argument("--eval-crop-aspect", type=float, default=None,
+                    help="score only the full-height centre strip with this W/H ratio")
     args = ap.parse_args()
 
     paths = load_yaml(REPO / args.paths)
@@ -109,6 +114,7 @@ def main() -> int:
               "primary_protocol": STANDARD_EIGEN.name,
               "secondary_protocol": STANDARD_EIGEN_MD2RANGE.name,
               "oracle_kinds": list(ORACLE_KINDS), "primary_oracle_kind": "median_ratio",
+              "eval_crop_aspect": args.eval_crop_aspect,
               "subsets": {k: sorted(v) for k, v in subsets.items()}, "paths": paths}
 
     run_dir = make_run_dir(REPO / paths["outputs_root"], args.name)
@@ -138,6 +144,11 @@ def main() -> int:
             if not (gt.dtype == ref.dtype and gt.shape == ref.shape
                     and gt.tobytes() == ref.tobytes()):
                 raise RuntimeError(f"GT of {e.drive}/{e.frame} differs from gt_depths.npz")
+            if args.eval_crop_aspect:
+                x0, x1 = center_crop_columns(gt.shape[0], gt.shape[1], args.eval_crop_aspect)
+                strip = np.zeros_like(gt)
+                strip[:, x0:x1] = gt[:, x0:x1]
+                gt = strip
             p = {k: np.load(Path(v["run"]) / e.drive / f"{e.frame}.npy") for k, v in preds.items()}
             for proto in (STANDARD_EIGEN, STANDARD_EIGEN_MD2RANGE):
                 x = frame_values(gt, p, proto, e.drive, e.frame, e.index)

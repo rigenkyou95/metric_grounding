@@ -99,6 +99,22 @@ class TestFMSmoke(unittest.TestCase):
         self._check(UniDepthV2Model(REPO / PATHS["fm_weights"]["unidepth_v2_vitl"]),
                     ["kitti", "none"])
 
+    def test_unidepth_external_padding_matches_internal(self):
+        # E1-4c control: our mean-colour padding of the full image must reproduce
+        # UniDepth's own padding (0 after normalisation), up to float rounding.
+        from metric_grounding.models.fm_unidepth import UniDepthV2Model
+        m = UniDepthV2Model(REPO / PATHS["fm_weights"]["unidepth_v2_vitl"])
+        img = _image()
+        K = load_kitti_calib(DATE_DIR).intrinsics()
+        pad = m.full_image_padding(*img.shape[:2])
+        self.assertGreater(sum(pad), 100)
+        for intr in (K, None):
+            a = m(img, intr).depth
+            b = m(img, intr, pad_rows=pad).depth
+            rel = np.abs(a - b) / a
+            self.assertLess(float(np.median(rel)), 1e-3)
+            self.assertLess(float(np.max(rel)), 5e-2)  # measured <= 2.7e-2 (fp16)
+
     def test_moge(self):
         from metric_grounding.models.fm_moge import MoGe2Model
         self._check(MoGe2Model(REPO / PATHS["fm_weights"]["moge2_vitl"]), ["kitti", "none"])

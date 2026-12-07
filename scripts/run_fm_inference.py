@@ -3,6 +3,11 @@
 Runs in the ``mg-fm`` environment. Frames: every image_02 frame of the given sequences
 (``--sequences``), or the entries of a split file (``--split eigen_test``). The model gets
 the RGB image and, with ``--intrinsics kitti``, the P_rect_02 intrinsics; nothing else.
+With ``--crop-aspect A`` the model sees only the full-height centre crop with W'/H = A
+(data/image_crop.py; ``cx`` shifted accordingly), and the depth is written back into a
+full-size map that is NaN outside the crop (E1-4b, docs/e1_crop_ablation.md).
+With ``--pad-rows-like-full`` (UniDepthV2 only, E1-4c) the model input additionally gets the
+mean-colour rows that UniDepth itself would pad the *full* image with.
 The whole run is under ``GroundTruthGuard`` (LiDAR, cached GT, monodepth2 GT, legacy
 results and legacy predictions are unreadable).
 
@@ -32,6 +37,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+from metric_grounding.data.image_crop import center_crop_columns, crop_intrinsics  # noqa: E402
 from metric_grounding.data.kitti_calib import load_kitti_calib  # noqa: E402
 from metric_grounding.data.kitti_raw import drive_dirs  # noqa: E402
 from metric_grounding.data.splits import read_split_file  # noqa: E402
@@ -126,10 +132,18 @@ def main() -> int:
     ap.add_argument("--split", default=None)
     ap.add_argument("--available-only", action="store_true",
                     help="with --split: skip frames whose image is not on this machine")
+    ap.add_argument("--crop-aspect", type=float, default=None,
+                    help="feed only the full-height centre crop with this W/H ratio")
+    ap.add_argument("--pad-rows-like-full", action="store_true",
+                    help="UniDepthV2 only: pad the input like UniDepth pads the full image")
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--name", default=None)
     args = ap.parse_args()
-    name = args.name or f"fm_{args.model}_{args.intrinsics}"
+    name = args.name or f"fm_{args.model}_{args.intrinsics}" + (
+        f"_crop{args.crop_aspect:g}" if args.crop_aspect else "") + (
+        "_padfull" if args.pad_rows_like_full else "")
+    if args.pad_rows_like_full and args.model != "unidepth_v2_vitl":
+        raise ValueError("--pad-rows-like-full is only defined for unidepth_v2_vitl")
 
     paths = load_yaml(REPO / args.paths)
     protocol = load_yaml(REPO / PROTOCOL)
@@ -141,7 +155,8 @@ def main() -> int:
     config = {"stage": "fm_inference", "model": args.model, "intrinsics": args.intrinsics,
               "frames_source": args.split or "sequences",
               "sequences": None if args.split else args.sequences,
-              "available_only": args.available_only,
+              "available_only": args.available_only, "crop_aspect": args.crop_aspect,
+              "pad_rows_like_full": args.pad_rows_like_full,
               "seed": SEED, "protocol_file": PROTOCOL,
               "protocol_sha256": sha256_file(REPO / PROTOCOL), "paths": paths}
 
@@ -177,17 +192,33 @@ def main() -> int:
                     raise RuntimeError(f"cannot read {img_path}")
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                 intr = calib_cache[date].intrinsics() if args.intrinsics == "kitti" else None
+                full_hw, x0 = rgb.shape[:2], 0
+                if args.crop_aspect:
+                    x0, x1 = center_crop_columns(full_hw[0], full_hw[1], args.crop_aspect)
+                    rgb = np.ascontiguousarray(rgb[:, x0:x1])
+                    if intr is not None:
+                        intr = crop_intrinsics(intr, x0)
                 torch.cuda.synchronize()
                 t0 = time.perf_counter()
-                pred = model(rgb, intr)
+                if args.pad_rows_like_full:
+                    pad = model.full_image_padding(*full_hw)
+                    pred = model(rgb, intr, pad_rows=pad)
+                else:
+                    pred = model(rgb, intr)
                 torch.cuda.synchronize()
                 dt = time.perf_counter() - t0
                 out_dir = run_dir / drive
                 out_dir.mkdir(exist_ok=True)
-                np.save(out_dir / f"{frame}.npy", pred.depth, allow_pickle=False)
                 d = pred.depth
+                if args.crop_aspect:
+                    full = np.full(full_hw, np.nan, dtype=np.float32)
+                    full[:, x0:x0 + d.shape[1]] = d
+                else:
+                    full = d
+                np.save(out_dir / f"{frame}.npy", full, allow_pickle=False)
                 ok = np.isfinite(d) & (d > 0)
-                rows.append({"drive": drive, "frame": frame, "seconds": round(dt, 4),
+                rows.append({"drive": drive, "frame": frame, "crop_x0": x0,
+                             "crop_width": d.shape[1], "seconds": round(dt, 4),
                              "valid_frac": float(ok.mean()),
                              "median_depth": float(np.median(d[ok])) if ok.any() else "",
                              "inputs_used": json.dumps(pred.inputs_used),
