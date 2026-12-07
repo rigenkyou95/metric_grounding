@@ -91,7 +91,12 @@ def frame_list(paths, args):
         if args.split != "eigen_test":
             raise ValueError("only --split eigen_test is supported")
         f = Path(paths["monodepth2"]["eigen_test_files"])
-        return [(e.date, e.drive, e.frame) for e in read_split_file(f)]
+        out = [(e.date, e.drive, e.frame) for e in read_split_file(f)]
+        if args.available_only:
+            root = Path(paths["kitti_raw_root"])
+            out = [x for x in out
+                   if (root / x[0] / x[1] / "image_02" / "data" / f"{x[2]}.png").is_file()]
+        return out
     out = []
     for seq in args.sequences:
         _, drive_dir = drive_dirs(paths["kitti_raw_root"], seq)
@@ -119,6 +124,8 @@ def main() -> int:
     ap.add_argument("--sequences", nargs="*",
                     default=["2011_09_26_drive_0005_sync", "2011_09_26_drive_0009_sync"])
     ap.add_argument("--split", default=None)
+    ap.add_argument("--available-only", action="store_true",
+                    help="with --split: skip frames whose image is not on this machine")
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--name", default=None)
     args = ap.parse_args()
@@ -132,7 +139,9 @@ def main() -> int:
     weights = REPO / paths["fm_weights"][args.model]
     frames = frame_list(paths, args)
     config = {"stage": "fm_inference", "model": args.model, "intrinsics": args.intrinsics,
-              "frames_source": args.split or "sequences", "sequences": args.sequences,
+              "frames_source": args.split or "sequences",
+              "sequences": None if args.split else args.sequences,
+              "available_only": args.available_only,
               "seed": SEED, "protocol_file": PROTOCOL,
               "protocol_sha256": sha256_file(REPO / PROTOCOL), "paths": paths}
 
