@@ -1,7 +1,7 @@
 # Blueprint A — T4: HOLD state machine port and reproduction (M1)
 
-Status: **verified (preliminary run on a dirty tree)**; the official record is the clean re-run
-after commit (Section 6). Plan: `docs/blueprint_a_plan.md` Section 8, T4; decision D-A3.
+Status: **verified; official clean record** `outputs/20261208-182022_clean_t4_hold_reproduction/`
+(commit 89e42f0, Section 6). Plan: `docs/blueprint_a_plan.md` Section 8, T4; decision D-A3.
 
 ## 1. What was ported
 
@@ -79,7 +79,7 @@ candidate from cached anchors. Not re-run here: segmentation, DA V2, hood estima
 support sampling of the video pipeline (the legacy record itself replayed those on sampled
 frames); they are not part of M1 in this project, where M1 consumes the M0 KITTI candidate.
 
-D-A3 gate: **met** once the clean re-run (Section 6) passes.
+D-A3 gate: **met** (clean re-run, Section 6).
 
 ## 4. Open question for M1 on KITTI (T6 / T10; not decided here)
 
@@ -107,5 +107,7 @@ needs whole-drive M0 candidates, which come from T6.
 
 ## 6. Official record
 
-To be filled after the user's commit approval: clean re-run of
-`python scripts/compare_legacy_video.py` at the committed hash.
+Clean re-run at commit `89e42f0` (manifest `git.dirty = false`):
+`outputs/20261208-182022_clean_t4_hold_reproduction/` — ALL PASS, 8995 frames, every check 0
+differences, all record metrics identical. Its `metrics.csv` and all seven `per_frame/*.csv`
+are byte-identical to the preliminary run `outputs/20261208-181059_t4_hold_reproduction/`.
