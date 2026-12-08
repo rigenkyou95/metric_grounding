@@ -1,0 +1,21 @@
+# Method M1 (docs/blueprint_a_plan.md Section 3): legacy HOLD scale state machine.
+# Parameters = legacy video-pipeline CLI defaults, test_full_system_video_scale_stable.py
+# (SHA256 1fa46fe591be0b2a1da7f664c22be8d2c9c358f6d080b1d0eaecca24b3e0c8aa) L3455-3466; the
+# legacy seven-video record (cross_scene_reproducibility_verified/full_manifest.json,
+# protocol.args) ran with exactly these values. Not tuned in this project.
+# Code: src/metric_grounding/legacy_v1/hold_state_machine.py (T4).
+
+method_name: hold_legacy_v1
+hold:
+  conf_high: 0.68
+  conf_mid: 0.50
+  alpha_fast: 0.08
+  alpha_slow: 0.025
+  alpha_jump: 0.015
+  jump_slow_ratio: 0.04
+  jump_reject_ratio: 0.10
+  jump_freeze_ratio: 0.30
+  init_good_frames: 3
+  scale_stability_k: 4.0
+  target_lane_pixels: 1500
+confidence_weights: [0.18, 0.42, 0.20, 0.20]   # lane, temporal, mask(with hood prior), hood; fixed in code

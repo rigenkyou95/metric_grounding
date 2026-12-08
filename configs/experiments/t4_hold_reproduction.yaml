@@ -1,0 +1,46 @@
+# T4 (docs/blueprint_a_plan.md Section 8; decision D-A3): reproduce the legacy seven-video
+# record with the ported HOLD state machine. Acceptance criteria below were fixed on
+# 2026-12-08 BEFORE the first run of scripts/compare_legacy_video.py and are not changed
+# after seeing results.
+#
+# Reference (read-only, CLAUDE.md Sections 3 and 7): the controlled cross-scene reproduction
+# of the legacy video pipeline, run by the legacy project with script SHA256 1fa46fe5...c8aa.
+# Per frame it stored the exact (JSON double) scale candidate, confidence, mode, action and
+# s_final (cache_index.jsonl), the 6-decimal debug CSV (scale_debug.csv), and per-frame npz
+# caches with anchors, road/lane masks and the hood prior.
+
+reference:
+  record_dir: "E:/detected sys/highway_perception_v2/outputs/fusion/revision_2026/cross_scene_reproducibility_verified"
+  legacy_script_sha256: "1fa46fe591be0b2a1da7f664c22be8d2c9c358f6d080b1d0eaecca24b3e0c8aa"
+  full_manifest_sha256: "96e039de5181a8280ee7bcff0dd7dad925d913db43afefa4931d00651dcbb53e"
+  summary_csv_sha256: "d2d861e7e362f0135b8e823186c1ef15e1bd545969b0ac215a3f428b8af9c505"
+  scenes: [straight_arterial_road, bridge_uphill, downhill, heavy_traffic_merging,
+           curved_road, urban_road, rainy_night_road]
+
+method_config: configs/methods/hold_legacy_v1.yaml
+
+candidate:                     # legacy video candidate (estimate_scale_candidate_from_geo_and_rel)
+  min_ratios: 5                # video protocol (KITTI uses 8)
+  ratio_eps: 1.0e-6            # video pipeline (KITTI uses 1e-8)
+  max_rel: 1.0e9
+  iqr_k: 1.5
+
+checks:
+  # S  open loop: recorded s_candidate and confidence -> ported state machine.
+  # C  confidence: recomputed from lane pixel count, mask visibility (cached road mask and
+  #    hood soft prior), recorded hood_conf, and the temporal score of the ported state.
+  # K  candidate: recomputed from cached anchor Z and anchor relative depth.
+  # L  closed loop: recomputed candidate and confidence -> ported state machine (no recorded
+  #    candidate, confidence or state is used).
+  # M  record metrics recomputed from the closed-loop output vs cross_scene_summary.csv.
+  # D  6-decimal CSV: closed-loop s_candidate, s_final, confidence formatted "%.6f" and
+  #    mode/action vs scale_debug.csv.
+
+acceptance:                    # fixed before the run
+  S: "all frames of the record: mode and action identical; s_final bitwise identical (None == None)"
+  C: "all frames: recomputed confidence bitwise identical to the record"
+  K: "all frames: candidate validity identical and value bitwise identical"
+  L: "all frames: mode, action identical; s_final bitwise identical"
+  M: "integer metrics identical; float metrics identical as parsed floats (exact)"
+  D: "all frames: identical strings"
+  tolerance: 0.0               # bitwise; any non-zero difference is a failure and is reported
