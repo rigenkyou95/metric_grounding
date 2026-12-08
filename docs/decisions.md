@@ -61,7 +61,8 @@ The user replied "加入" to the proposal in `docs/blueprint_a_related_work.md` 
 ## 2026-12-08: D-A10 shift term dropped from M5; Greek state symbols (T2, E-A0)
 
 The user chose option A ("选择A") after the E-A0 report (`docs/blueprint_a_observability.md`,
-run `outputs/20261208-135228_e_a0_observability`, preliminary).
+official clean run `outputs/20261208-140847_e_a0_observability` at 0069448, identical to the
+preliminary run `outputs/20261208-135228_e_a0_observability`).
 
 - **D-A10a:** the kill criterion of plan Section 5 is applied as written. On the primary number
   declared before the run (road term + flow plane, H known, one frame pair, 10 m/s, 1 px flow

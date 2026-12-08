@@ -1,7 +1,9 @@
 # Blueprint A: observation model, observability and E-A0 (T2)
 
-Status: **preliminary** (code and runs on a dirty working tree; the official record is a
-re-run on a clean commit after the user says "提交"). Plan: `docs/blueprint_a_plan.md` v2,
+Status: **official record** = clean re-run at commit 0069448,
+`outputs/20261208-140847_e_a0_observability` (dirty: false). It is byte-identical to the
+preliminary dirty-tree run `outputs/20261208-135228_e_a0_observability` in every CSV,
+`input_sha256.json` and `summary.json` (except runtime). Plan: `docs/blueprint_a_plan.md` v2,
 Sections 2, 5 (E-A0) and 8 (T2).
 
 Notation (D-A10): this document derives in the E1 code names a (scale) and b (shift) of
@@ -101,9 +103,10 @@ run manifests hashed in `manifest.json`.
 
 ---
 
-## 4. Results (preliminary run, dirty tree)
+## 4. Results
 
-Run: `outputs/20261208-135228_e_a0_observability` (status completed, config version 2).
+Official run: `outputs/20261208-140847_e_a0_observability` (clean, 0069448, config
+version 2); identical to the preliminary run `outputs/20261208-135228_e_a0_observability`.
 An earlier run, `outputs/20261208-134635_e_a0_observability`, failed in S5 (version 1, see config header); its S1/S2/S4 numbers are identical to the run
 below. Synthetic truth: a = 46.19, b = −0.152 (E1 oracle medians, 657 frames).
 
