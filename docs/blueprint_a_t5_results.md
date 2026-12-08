@@ -1,7 +1,8 @@
 # T5 results: E-A1 single-frame depth-plane on Eigen-697
 
-Status: **preliminary**. These runs were made on a dirty tree (base 0c2cf6a). The official
-record is the clean re-run after the commit; Section 7 will name it.
+Status: **official record = clean re-run at commit 0138478** (Section 7). Its data files are
+byte-identical to the preliminary dirty-tree runs (base 0c2cf6a) listed in Section 1, so every
+number in this document holds unchanged.
 Labels: [verified] = checked in this run; [declared] = fixed in the config before the run;
 [descriptive] = no hypothesis attached; [post hoc] = analysis chosen after seeing results;
 [hypothesis] = not tested.
@@ -187,4 +188,15 @@ read as "the pitch error is not mainly the shift confound".
 
 ## 7. Official record
 
-To be filled after the commit and the clean re-run.
+Clean re-run at commit 0138478 (both manifests `dirty: false`, experiment config SHA256
+`156e618c…6cfa`); log `outputs/t5_clean_0138478.log`.
+
+| Stage | Clean run (official) |
+|---|---|
+| Method (GT guard: no blocked open attempt) | `outputs/20261208-192723_clean_plane_estimates_e_a1` |
+| Evaluation (R1–R3 passed) | `outputs/20261208-194859_clean_e_a1_eval` |
+
+Byte-identical to the preliminary runs: `per_frame.csv` and `input_sha256.json` of the method
+stage; `per_frame_metrics.csv`, `per_frame_geometry.csv`, `summary.json` and `checks.json` of the
+evaluation. The evaluation's `input_sha256.json` differs only in the path of the method run it
+consumed.
