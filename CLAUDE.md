@@ -15,8 +15,11 @@ Core research question (current formulation, may be revised by evidence):
 Long-term goal: a top-venue (CVPR/ICCV/ECCV-level) paper. Therefore **correctness and
 traceability of every number matter more than speed or code volume.**
 
-Current stage: **E1 — headroom and alignment-model study on KITTI** (see Section 7).
-Nothing beyond E1 is implemented yet. Do not assume later stages exist.
+Completed: Phase 0 (reproduction) and E1 (headroom and alignment-model study on KITTI).
+Current stage: **A — Blueprint A**, a training-free, online, probabilistic self-calibration of
+the depth model's scale/shift and the camera-to-road geometry (see Section 7 and
+`docs/blueprint_a_plan.md` v2). Only what Section 7 lists as existing is implemented.
+Do not assume later work items exist.
 
 ## 2. Communication and working rules
 
@@ -114,13 +117,14 @@ baseline in new work:
 - Legacy venv (frozen reference, **do not modify**): `D:\venvs\dl` — Python 3.10.11,
   torch 2.2.2+cu121, CUDA 12.1, cuDNN 8801, numpy 1.26.4. It has both opencv-python 4.7.0.72
   and opencv-python-headless 4.11.0.86 installed; cv2 4.11.0 is the one imported.
-- Planned environments (to be created only after approval):
-  - `mg-repro`: matches the legacy venv (Python 3.10.11, torch 2.2.2+cu121,
+- Project environments (created; freezes in `docs/envs/`; do not modify without approval):
+  - `mg-repro` (`D:\venvs\mg-repro`): matches the legacy venv (Python 3.10.11, torch 2.2.2+cu121,
     torchvision 0.17.2) with **exactly one** OpenCV package, version pinned. The pinned
     version is decided empirically by comparing segmentation masks with the stored masks.
     OpenCV pinned to opencv-python-headless 4.11.0.86 (2026-12-04: re-run masks bitwise
     identical to the reference for all 601 frames).
-  - `mg-fm`: for metric foundation models (likely torch >= 2.5); kept separate from `mg-repro`.
+  - `mg-fm` (`D:\venvs\mg-fm`): metric foundation models (torch 2.5.1+cu124); kept separate
+    from `mg-repro`.
 - Design all experiments for one 12 GB GPU: batch size 1 inference is fine; avoid full
   dataset training unless approved.
 - Use `pathlib` everywhere; no hard-coded absolute paths in code — paths go in config files.
@@ -171,21 +175,83 @@ baseline in new work:
   δ1 = fraction with max(pred/gt, gt/pred) < 1.25.
 - Paired comparisons use **identical frames and identical valid pixels** for all methods.
 - KITTI geometry config for reproduction: H = 1.65 m, pitch = 0°, 8–40 m, min 8 valid ratios.
-- **LiDAR is never used inside any estimation method.** It is used only for evaluation and for
-  explicitly labelled oracle analyses (e.g. per-frame oracle scale), which must be named
-  `oracle_*` in code and outputs. Candidate generation and evaluation are separate entry points,
-  and the candidate stage must not be able to open ground-truth files.
+- **LiDAR (Velodyne) and OXTS (GPS/IMU) are never used inside any estimation method.** They
+  are used only for evaluation and for explicitly labelled oracle analyses (e.g. per-frame
+  oracle scale, LiDAR road plane), which must be named `oracle_*` in code and outputs.
+  Evaluation-side uses of OXTS (travelled distance, validation of `T/H`) live only in
+  evaluation entry points. The single exception is the explicitly named `odo_*` variant
+  (method M6): it may read vehicle speed from OXTS, only when enabled by `--odo`, and is always
+  reported as a separate, labelled row, never as the RGB-only method.
+- Candidate generation and evaluation are separate entry points, and the candidate stage must
+  not be able to open ground-truth files.
 - When fitting alignment models from anchors (H2), fit on anchors only and evaluate on held-out
   pixels. Never select thresholds or hyper-parameters on test results and then report them as
   test performance.
-- No future-frame information in any causal/streaming method.
+- No future-frame information in any causal/streaming method: the output at frame t depends on
+  frames <= t only, guarded by a test that changing frames > t leaves it bitwise unchanged.
 - Must be verified before E1 results are produced:
   - whether 0005/0009 (used for development) belong to the Eigen test split;
   - for every foundation model, whether its training data include KITTI; report it.
 
-## 7. Current stage: E1
+### 6.1 Stage A additions: sequence protocol and development/test separation
 
-### Phase 0 — rebuild and reproduce (gate for everything else)
+- Protocol: `kitti_seq_v1` (`configs/protocols/kitti_seq_v1.yaml`, frozen once created);
+  it inherits the crop, depth range, clipping and paired-pixel rules above.
+- Splits (decision D-A1):
+  - **Test:** the 28 Eigen-test drives, all frames, including **0009**.
+  - **Development:** 0005 plus Eigen-train drives (at least one per recording date, two for
+    09_26). 0009 was a development sequence in Phase 0/E1; in stage A it is test data and is
+    not used for tuning.
+- Every tuned constant (noise levels, gates, frame gap, smoothing constants, thresholds) is
+  chosen on development drives only. Test drives are run once per frozen configuration.
+- Every development run is listed in `docs/blueprint_a_dev_log.md`, so the number of
+  configurations tried is visible.
+- Before any test-drive run of the main filter (M5), the method config
+  (`configs/methods/selfcal_v1.yaml`) is frozen and its SHA256 is written into a
+  pre-registration document, committed after user approval. A later change creates a new
+  version (`selfcal_v2.yaml`, ...), and all versions run on test drives are reported.
+- Hypothesis thresholds (HA1–HA6) and kill / re-plan criteria are those of
+  `docs/blueprint_a_plan.md` Section 5; the user may edit them only until the first result of
+  the experiment concerned exists.
+- Frames without a Velodyne scan are not evaluated, but causal methods still run through them.
+- Statistics: cluster bootstrap over drives (10,000 resamples, fixed seed) is the primary
+  uncertainty estimate; paired differences on identical pixels; a per-date breakdown is always
+  reported, and with only 5 dates, date-level claims are descriptive.
+- Every method entry point runs under the GT guard, which must refuse Velodyne, OXTS and GT
+  files (the `--odo` exception above opens OXTS speed only).
+
+## 7. Stages
+
+### Completed
+- **Phase 0** (reproduction): L1, L2, L3 and `legacy_v1` GT passed bitwise;
+  `docs/phase0_acceptance.md`. Targets kept for regression tests:
+  0005: 146 valid frames, AbsRel 13.63 %, RMSE 6.00 m, δ1 86.51 %;
+  0009: 443 valid frames, AbsRel 12.28 %, RMSE 6.28 m, δ1 88.66 %.
+- **E1** (H1, H1b, H2, H3 and oracle extrinsics): `docs/e1_4_results.md`,
+  `docs/e1_crop_ablation.md`, `docs/e1_5_6_results.md`; official records are clean re-runs
+  (latest commit f9ea919). Key facts carried into stage A are listed in
+  `docs/blueprint_a_plan.md` Section 1 (F1–F4).
+
+### Current stage: A (Blueprint A)
+- Plan: `docs/blueprint_a_plan.md` v2 (accepted 2026-12-08); decisions D-A1–D-A8 in
+  `docs/decisions.md`. Work items T0–T11 (plan Section 8) each run in their own thread.
+- Several threads share one working tree: each thread changes only the files of its own work
+  item.
+- Gates:
+  - the HOLD state machine port (T4) must reproduce the legacy seven-video record (tolerance
+    fixed before the run) before the main evaluation (T10) (D-A3);
+  - pre-registration and frozen config before any M5 test-drive run (Section 6.1);
+  - the kill / re-plan criteria of plan Section 5 are applied as written.
+- Scope: KITTI only until T10; a second dataset is decided after E-A4 (D-A8).
+- Optical flow: SEA-RAFT with a checkpoint not fine-tuned on KITTI (D-A2); the KITTI-fine-tuned
+  checkpoint is reported once as a secondary row. Weights hash in `docs/weights.md` and its
+  training data recorded, as for the foundation models.
+- Storage (D-A7): DA V2 raw output in float32; flow as sparse correspondences; all in
+  `outputs/` on E:; every GPU stage checks free disk space before it starts.
+
+### Historical E1 definitions (kept for reference)
+
+#### Phase 0 — rebuild and reproduce
 Reproduce IET paper Table 3 geometry-candidate results:
 - 0005: 146 valid frames, AbsRel 13.63 %, RMSE 6.00 m, δ1 86.51 %
 - 0009: 443 valid frames, AbsRel 12.28 %, RMSE 6.28 m, δ1 88.66 %
@@ -198,7 +264,7 @@ Acceptance, in levels:
 - Regenerated `legacy_v1` GT must be bitwise identical to the cached GT npy.
 If not reproduced, debug before E1. The temporal state machine is not part of Phase 0.
 
-### E1 hypotheses (thresholds pre-declared; the user may revise them before results exist)
+#### E1 hypotheses (pre-declared thresholds)
 - **H1 headroom**: For metric FMs (UniDepthV2, MoGe-2, Depth Pro, DA-V2 Metric), compare raw vs
   per-frame oracle scale vs sequence-level oracle scale. If per-frame oracle reduces AbsRel of
   the best model by < ~15 % relative, scale correction has little headroom.
@@ -209,8 +275,8 @@ If not reproduced, debug before E1. The temporal state machine is not part of Ph
 - **H3 geometry error structure**: per-anchor `|Z_geo - Z_lidar| / Z_lidar` vs depth, image row,
   lateral position, distance to mask boundary.
 
-### Deferred
-- Temporal state machine: port only before any temporal claim, and only after it reproduces
+#### Temporal state machine (now work item T4)
+- Port only before any temporal claim, and only after it reproduces
   the legacy seven-video results (`outputs/fusion/revision_2026/cross_scene_reproducibility_verified/`,
   video script SHA256 `1fa46fe5…c8aa`, parameters at L3458–3466).
 
@@ -223,7 +289,14 @@ Every experiment run writes to `outputs/<YYYYMMDD-HHMMSS>_<name>/` containing:
 - `config.yaml` snapshot, per-frame CSV, per-anchor CSV where applicable, and a log file.
 A result without a manifest is not a result. Never overwrite a previous run directory.
 
-## 9. Repository layout (proposed; confirm before creating)
+Provenance chain: a run that consumes another run records in its manifest the input run
+directory, the SHA256 of that run's `manifest.json`, and a SHA256 list of the consumed files
+(`input_sha256.json`). Evaluation entry points refuse inputs whose hashes do not match.
+
+Official results are re-run on a clean commit; runs on a dirty tree are preliminary.
+Nothing is committed without the user's explicit "提交".
+
+## 9. Repository layout (existing; stage A adds the items marked "A")
 
 ```
 metric_grounding/
@@ -231,16 +304,21 @@ metric_grounding/
   README.md
   configs/
     protocols/        # frozen protocols, e.g. iet_kitti_v1.yaml
+    methods/          # A: frozen method configs, e.g. selfcal_v1.yaml
   docs/               # IET revised manuscript PDF, legacy_audit.md, weights.md, decision log
   src/metric_grounding/
-    data/             # KITTI loaders, LiDAR projection (legacy_v1, monodepth2)
+    data/             # KITTI loaders, LiDAR projection (monodepth2); A: sequences, oxts (eval only)
     models/           # wrappers: segmentation (TwinLiteNet++), DA V2, metric FMs
-    geometry/         # anchors, support sampling, alignment
-    eval/             # metrics, crops (garg, eigen), masks
-    utils/            # manifest, logging, io, hashing
+    geometry/         # anchors, support sampling, alignment; A: plane, homography, triangulation
+    flow/             # A: SEA-RAFT wrapper, sparse correspondences
+    selfcal/          # A: state, measurements, iterated EKF, baselines, causal runner
+    analysis/         # A: observability (Jacobian rank, Fisher information)
+    legacy_v1/        # bit-compatible legacy code (candidate depth, LiDAR projection; A: HOLD)
+    eval/             # metrics, crops (garg, eigen), protocols, oracles; A: oracle plane, temporal
+    utils/            # manifest, logging, io, hashing, GT guard
   scripts/            # entry points: run_candidates.py, run_eval.py, compare_legacy.py
   tests/              # pytest unit tests
-  third_party/        # Depth-Anything-V2 pinned at e5a2732
+  third_party/        # Depth-Anything-V2 (e5a2732), UniDepth, MoGe, ml-depth-pro; A: SEA-RAFT
   outputs/            # git-ignored
   data/               # git-ignored; symlinks or config paths to datasets
   weights/            # git-ignored; record hashes in docs/weights.md
