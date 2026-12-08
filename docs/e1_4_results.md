@@ -1,7 +1,11 @@
 # E1-4 results: H1 / H1b headroom on the KITTI Eigen test split (697 frames)
 
-Status: **preliminary** (2026-12-04). All runs were made on a dirty tree (E1-4 scripts not yet
-committed); they must be re-run on a clean commit before they count as the official record.
+Status: **verified, official record at e38bf6e** (2026-12-08). The numbers below were first
+produced on a dirty tree (2026-12-04, run paths in the table) and re-run on the clean commit
+e38bf6e: all predictions bitwise identical (697/697 frames per run), all summary values and the
+diagnostic identical (max abs diff 0). Official clean runs: record
+`outputs/clean_runs_e38bf6e.txt`; headroom `outputs/20261208-095448_clean_e1_headroom_full`;
+diagnostic `outputs/20261208-100515_clean_diag_intrinsics_effect`.
 Thresholds (CLAUDE.md 7) are applied by the reader, not by the scripts.
 
 ## Runs

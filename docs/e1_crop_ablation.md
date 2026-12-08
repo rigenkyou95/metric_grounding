@@ -188,3 +188,16 @@ moves by a similar share, (771 − 732) / (833 − 732) = 39 %.
 Reading (inferred): the padding is a real but partial cause. The rest of the full-image bias
 goes with the side content (≈ 25 % of the width) or the ≈ 1.3 % downscale, which this design
 does not separate.
+
+---
+
+## Official clean record (2026-12-08, commit e38bf6e)
+
+All E1-4b/c/d runs were repeated on the clean commit e38bf6e (record
+`outputs/clean_runs_e38bf6e.txt`, manifests dirty = false). Every prediction is bitwise
+identical to the preliminary run (697/697 frames for each of the 25 inference runs), and every
+value in the summary tables is identical (max abs diff 0). Clean evaluations:
+`outputs/20261208-095641_clean_e1crop_headroom_strip43` (4/3 strip, 21 variants),
+`outputs/20261208-100022_clean_e1crop_headroom_strip2` (2.0 strip),
+`outputs/20261208-100320_clean_e1crop25pad_headroom_strip43` (UniDepth full / 2.5 / 2.5 + padding / 2.0 / 4/3).
+The results above therefore stand as verified; the "preliminary" labels refer to the first runs.
