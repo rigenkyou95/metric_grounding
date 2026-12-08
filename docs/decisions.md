@@ -76,3 +76,17 @@ preliminary run `outputs/20261208-135228_e_a0_observability`).
   η (P1 bias ratio H δ/γ). Code identifiers stay English (`log_gamma`, `delta`, `pitch`, `roll`
   in the new `selfcal/` state); the existing geometry modules keep the E1 names `a`, `b` of
   `raw = a / Z + b`, with the mapping stated in their docstrings.
+
+## 2026-12-08: D-A11 HA1a threshold kept; 3-D-plane date oracle added as a sensitivity row (T3)
+
+Context: the O2 validation against the E1-6b `oracle_date` fits failed on all five dates
+(`docs/blueprint_a_t3_results.md`), and the zero-roll line fit of E1-6b is biased at near range
+when roll ≠ 0. The user replied "保留最佳可追溯性，加入oracle但改进后的参数进行重新计算后得出".
+
+- **D-A11a:** the HA1a threshold 0.0646 (plan Section 5, from M0 0.0752 and O1-date 0.0540) is
+  kept unchanged, because it was fixed before any E-A1 result.
+- **D-A11b:** E-A1 adds a sensitivity row `oracle_date_plane3d`. It has the same
+  levels as O1 (date, drive, date leave-one-drive-out), but takes (H, pitch) from the O2 per-frame 3-D
+  plane: the median of O2 over the Eigen-697 frames of the group (the statistic declared for
+  the O2 validation before its run). The road AbsRel is recomputed with these extrinsics. Both
+  references (O1 and the 3-D-plane oracle) are reported, and so is the gap fraction relative to each.
