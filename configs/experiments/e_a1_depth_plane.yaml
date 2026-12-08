@@ -1,0 +1,112 @@
+# E-A1 (docs/blueprint_a_plan.md v2 Section 5; work item T5): single-frame depth-plane pitch on
+# the Eigen-697 frames, from the stored E1-5 inputs.
+#
+# Every constant and every analysis rule below was written on 2026-12-08 BEFORE the first E-A1
+# run on test data and is not tuned. The hypothesis thresholds (HA1a, HA1b) are those of plan
+# Section 5 (D-A4), with the HA1a threshold kept at 0.0646 (D-A11a). Rows marked "descriptive"
+# carry no hypothesis. A change after the first E-A1 result creates version 2 of this file and
+# both versions are reported.
+#
+# Development use: drive 0005 (D-A1) may be used only to debug the code and to check sign
+# conventions (logged in docs/blueprint_a_dev_log.md); no constant here is chosen from it.
+
+version: 1
+
+inputs:
+  candidates_run: "outputs/20261208-120834_clean_e1_candidates_eigen_l3"   # E1-5 clean (raw DA V2, masks, M0)
+  e1_oracle_extrinsics_run: "outputs/20261208-121937_clean_e1_oracle_extrinsics"  # O1 (E1-6b)
+  e1_h2h3_run: "outputs/20261208-121103_clean_e1_h2h3"            # O3 reference values (check only)
+  plane3d_extrinsics_run: "outputs/20261208-180236_oracle_plane_extrinsics"  # D-A11b
+  o2_run: "outputs/20261208-172458_clean_oracle_plane_test"       # O2 per-frame LiDAR plane
+  gt_cache_run: "outputs/20261208-171014_clean_gt_cache"          # monodepth2 + legacy_v1 maps
+  dev_candidates_run: "outputs/20261204-102002_candidates_l3"     # 0005, debugging only
+
+camera_prior:
+  H_m: 1.65            # fixed prior of every RGB-only method (iet_kitti_v1 / kitti_seq_v1)
+  raw_clip_min: 1.0e-6 # D_rel = 1 / clip(raw, 1e-6), as M0 (iet_kitti_v1 alignment)
+
+methods:
+  # Method stage (scripts/run_plane_estimates.py, GT guard). No ground truth.
+  m2:                  # primary M2 (T2 interface: road_samples -> fit_raw_plane -> decompose_b0)
+    pixels: road_mask  # every road-mask pixel (stride 1, whole image)
+    stride: 1
+    min_road_pixels: 2000   # as the E-A0 noise model (configs/experiments/e_a0_observability.yaml, S3)
+    fit: fit_raw_plane      # Huber, L1 start, constants of geometry/depth_plane_fit.py
+    decompose: decompose_b0 # b = 0, H = camera_prior.H_m; valid iff fit exists and c_y > 0
+    depth: "a * D_rel"      # scale-only, a = H |c| (a equals the legacy scale s)
+  m2_band:             # descriptive: M2 restricted to the rows whose nominal-camera road depth
+    pixels: road_mask_nominal_band   # (H 1.65 m, pitch 0) lies in the M0 anchor range
+    band_m: [8.0, 40.0]              # v in [c_y + H f_y / 40, c_y + H f_y / 8]
+    stride: 1
+    min_road_pixels: 2000
+  m2_mcc:              # M2-McC (D-A9), descriptive: McCraith et al. style
+    pixels: road_mask  # same pixels as m2, so only the fit space and estimator differ
+    stride: 1
+    min_road_pixels: 2000
+    points: "X = D_rel * r  (relative-depth back-projection, D_rel = 1 / clip(raw, 1e-6))"
+    estimator: lmeds   # least median of squared orthogonal residuals over 3-point samples
+    lmeds_samples: 1000
+    lmeds_seed: 0      # per frame: numpy default_rng([seed, crc32("<drive>/<frame>")])
+    admissible: "non-degenerate sample; normal oriented to n_y > 0; plane distance c > 0"
+    refinement: "one Rousseeuw reweighting step: sigma = 1.4826 (1 + 5 / (N - 3)) sqrt(med r^2);
+      orthogonal least-squares (PCA) plane on |r| <= 2.5 sigma; same orientation rule"
+    scale: "s = H / c"      # c: plane distance in relative-depth units
+    depth: "s * D_rel"
+
+oracles:               # evaluation stage only (scripts/run_e_a1_eval.py); all named oracle_*
+  o1: [oracle_global, oracle_date, oracle_drive, oracle_date_lodo]   # E1-6b extrinsics.csv, M0 re-run
+  plane3d: [oracle_date_plane3d, oracle_drive_plane3d, oracle_date_lodo_plane3d]  # D-A11b, M0 re-run
+  o2:                  # per-frame O2 plane (H, pitch, roll); rows only where O2 status is ok
+    oracle_frame_plane_m0: "M0 candidate re-run with (H_O2, pitch_O2); roll ignored by M0"
+    oracle_frame_plane_m2h: "a = H_O2 |c_M2| (M2 with the oracle height)"
+    oracle_frame_plane_p5_scale: "(a, b) = solve_ab_given_n(c_M2, n_O2, H_O2); depth a * D_rel"
+    oracle_frame_plane_p5_affine: "same (a, b); depth a / (raw - b) (affine group)"
+  o3:                  # E1 definitions, recomputed and checked bitwise against the E1 run
+    oracle_frame_scale: "huber scale fit of raw = a / gt on GT-mask road pixels (in-sample)"
+    oracle_frame_affine: "huber affine fit raw = a / gt + b, same pixels (affine group)"
+
+evaluation:
+  protocol: standard_eigen          # Eigen split, Garg crop, 1 < gt < 80, clip [1, 80]
+  gt: [monodepth2, camz]            # monodepth2 primary (as F1); camz = legacy_v1 camera Z
+  pixel_sets:
+    road_heldout: "GT mask AND road mask AND NOT anchor pixels of the five E1-6b camera levels
+      (fixed, oracle_global, oracle_date, oracle_drive, oracle_date_lodo); = the E1-6b set"
+    road_heldout_allanchors: "road_heldout minus the anchor pixels of the plane3d levels and of
+      oracle_frame_plane_m0 (sensitivity)"
+    all: "GT mask (standard_eigen)"
+  groups:
+    scale: "every scale-only row; these predictions are positive everywhere, so every row of a
+      frame is scored on identical pixels (checked: zero failed pixels)"
+    affine: "scale rows plus oracle_frame_affine and oracle_frame_plane_p5_affine, scored on the
+      intersection of valid pixels (secondary)"
+  subsets: {all: [], excl_dev: [2011_09_26_drive_0009_sync]}
+  aggregation: mean_over_frames
+
+reproduction_checks:   # must pass before any E-A1 number is reported; the run aborts otherwise
+  r1: "for every E1-6b level: s_geo, scale/affine huber (a, b) and all monodepth2 / camz metrics
+    recomputed with the E1-6b triple on the E1-6b pixel set equal E1-6b per_frame.csv exactly"
+  r2: "oracle_frame_scale / oracle_frame_affine (a, b) equal E1 h2_per_frame.csv exactly (both GT)"
+  r3: "M0 s_geo equals the stored E1-5 candidate_per_frame.csv value exactly"
+
+hypotheses:
+  HA1a:
+    statistic: "mean road_heldout AbsRel of m2, GT monodepth2, group scale, subset all"
+    frames: "F_A = frames with valid M0 and valid oracle_date (the 657 frames of F1)"
+    rule: "M2 <= 0.0646 (D-A11a; = 50 % of the F1 gap 0.0752 -> 0.0540), point estimate"
+    m2_invalid: "if M2 is invalid on a frame of F_A, HA1a is computed twice: (i) with the M0
+      value at those frames, (ii) on F_A minus those frames; it holds only if both pass"
+    reported_with: "gap fraction (M0 - M2) / (M0 - O1-date) and (M0 - M2) / (M0 - plane3d-date)
+      on the same frames; cluster-bootstrap 95 % CI of M2 and of M2 - M0; per-date table"
+  HA1b:
+    y: "phi_M2 - phi_O2 (rad), M2 pitch from decompose_b0 (independent of the assumed H)"
+    x: "eta = H_O2 * b / a, (a, b) = oracle_frame_affine fitted on camz GT (camera frame)"
+    frames: "every Eigen-697 frame with valid M2, O2 status ok and a valid camz oracle affine fit"
+    regression: "OLS with intercept, y on x"
+    ci: "95 % percentile interval of the slope, cluster bootstrap over drives"
+    rule: "holds iff the slope CI contains 1 AND pooled Spearman rho(y, x) >= 0.3"
+    descriptive: "same with monodepth2 oracle and H 1.65; Theil-Sen slope; M2-McC and M2-band
+      pitch errors; roll errors; per-date medians"
+
+statistics:            # kitti_seq_v1 statistics
+  bootstrap: {kind: cluster_over_drives, resamples: 10000, seed: 20261208, interval: percentile_95}
+  per_date_breakdown: true
