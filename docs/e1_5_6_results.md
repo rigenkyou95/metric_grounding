@@ -1,7 +1,21 @@
 # E1-5 / E1-6 results: H2 (disparity shift) and H3 (geometry anchor error)
 
-Status: **preliminary** (2026-12-08). The runs below come from an uncommitted working tree
-(manifest `dirty: true`, base commit 3b767fe). After the commit they are re-run clean, as for E1-4.
+Status: **official record = clean re-run at commit 836846c** (2026-12-08; record file
+`outputs/clean_runs_e1_5_6_836846c.txt`). Every data file of the clean runs is byte-identical
+to the preliminary runs listed below, so all numbers in this document hold unchanged:
+- candidates: 1,450 files;
+- fits: `fits.csv`, `selection.json`;
+- H2/H3: `h2_per_frame.csv`, `h3_anchors.csv`, `summary.json`, `frames.txt`;
+- oracle: `extrinsics.csv`, `per_frame.csv`, `anchors.csv`, `summary.json`.
+
+| Step | Clean run (official) |
+|---|---|
+| candidates | `outputs/20261208-120834_clean_e1_candidates_eigen_l3` (GT guard: no blocked access, eval not imported) |
+| anchor fits | `outputs/20261208-121051_clean_anchor_fits` |
+| H2/H3 | `outputs/20261208-121103_clean_e1_h2h3` |
+| oracle extrinsics | `outputs/20261208-121937_clean_e1_oracle_extrinsics` |
+
+The preliminary runs below came from a dirty tree (base 3b767fe).
 Design and pre-registered rules: `docs/e1_h2h3_plan.md` (D6–D9, Sections 3.1 and 3.2).
 Protocol: Eigen split, Garg crop, 1 < gt < 80 m, clip [1, 80], mean over frames.
 
@@ -90,7 +104,7 @@ median −1.95 %, median absolute 5.67 %, mean absolute 8.08 %.
 
 ## E1-6b: oracle extrinsics (analysis only; plan Section 6)
 
-Run: `outputs/20261208-115243_e1_oracle_extrinsics` (dirty tree, preliminary). Here (H, pitch)
+Run: `outputs/20261208-115243_e1_oracle_extrinsics` (preliminary; clean: -121937, identical). Here (H, pitch)
 is fitted with Huber to `1/Z_lidar = sin(φ)/H + cos(φ)/H · t` on the E1-5 anchors that have a
 camera-Z LiDAR value. The candidate is then re-run with that camera on all 697 frames. In the
 fixed level it reproduces every stored `s_geo` exactly; this is checked in code.
@@ -153,4 +167,3 @@ similar (date level −28.9 %), but affine remains worse by 7–8 %.
 - 0052: only 2 of 25 frames are valid (no geo points). The segmentation failure is not yet
   checked.
 - No LiDAR value exists at 90.6 % of the anchors, so H3 statistics come from a 9.4 % sample.
-- Results become official only after the clean re-run on the committed code.
