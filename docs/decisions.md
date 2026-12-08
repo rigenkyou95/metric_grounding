@@ -57,3 +57,21 @@ The user replied "加入" to the proposal in `docs/blueprint_a_related_work.md` 
   fixed before the first E-A1 result and are not tuned. Reason: M2 is close to this prior
   work, so the difference (inverse-depth fit of an affine-invariant output) must be measured.
   Plan table rows (Section 3, Section 5 E-A1) updated accordingly.
+
+## 2026-12-08: D-A10 shift term dropped from M5; Greek state symbols (T2, E-A0)
+
+The user chose option A ("选择A") after the E-A0 report (`docs/blueprint_a_observability.md`,
+run `outputs/20261208-135228_e_a0_observability`, preliminary).
+
+- **D-A10a:** the kill criterion of plan Section 5 is applied as written. On the primary number
+  declared before the run (road term + flow plane, H known, one frame pair, 10 m/s, 1 px flow
+  noise, DA V2 and flow errors spatially correlated) the Cramér–Rao std of the shift is 0.30,
+  above the typical E1 oracle |b| of 0.18. M5 v1 therefore estimates (log γ, φ, ψ) only. The
+  value of a shift term is left to E-A3, which tests it on data.
+- **D-A10b (notation):** state symbols use Greek letters that cannot be confused with Latin
+  letters: **γ** = DA V2 scale (formerly a), **δ** = DA V2 shift (formerly b), φ = pitch,
+  ψ = roll; frame index as subscript (γ_t). Symbols avoided because they resemble Latin letters
+  or are already taken: ν (v), ο (o), χ (x), κ (k), ι (i), ρ (p; also inverse depth), ε (noise),
+  η (P1 bias ratio H δ/γ). Code identifiers stay English (`log_gamma`, `delta`, `pitch`, `roll`
+  in the new `selfcal/` state); the existing geometry modules keep the E1 names `a`, `b` of
+  `raw = a / Z + b`, with the mapping stated in their docstrings.

@@ -124,7 +124,9 @@ oracles and the explicitly named `odo_*` variant.
 | R | Metric FMs raw (UniDepthV2 etc., E1-4), as reference rows only | — | — | — |
 
 **M5 specification (to be frozen in the pre-registration, T9):**
-- State `x_t = (log a_t, b_t, φ_t, ψ_t)`. H is a fixed prior (1.65 m in the RGB-only method).
+- State `x_t = (log γ_t, φ_t, ψ_t)` (D-A10: the shift δ is dropped after E-A0 triggered the
+  kill criterion; Greek state symbols, γ = scale a, δ = shift b). H is a fixed prior (1.65 m in
+  the RGB-only method).
 - Process model: random walks. Ablation: φ as slow component + AR(1) suspension component.
 - Measurements:
   - road-plane coefficients `c_t` with covariance from the robust fit;
@@ -169,14 +171,14 @@ oracles and the explicitly named `odo_*` variant.
 - **Depth:** AbsRel, RMSE, δ1 (mean over frames), road held-out and all pixels.
 - **Geometry:** pitch and roll error against O2 (median |error|, per-date bias); H error
   for M6 only.
-- **Temporal**, on `ρ_t = oracle_frame_scale_t / a_t`:
+- **Temporal**, on `ρ_t = oracle_frame_scale_t / γ_t`:
   - median |log ρ|;
-  - jitter = median |Δ log a_t| between consecutive frames;
+  - jitter = median |Δ log γ_t| between consecutive frames;
   - drift = slope of log ρ against travelled distance per drive (distance from OXTS, evaluation
     side only);
   - longest stretch without a valid update, and coverage (fraction of frames with output).
 - **Uncertainty (needed for a "probabilistic" claim):**
-  - coverage of the 1σ / 2σ intervals of log a and φ against the oracles;
+  - coverage of the 1σ / 2σ intervals of log γ and φ against the oracles;
   - mean NEES.
 - **Cost:** ms per frame and peak GPU memory on the RTX 4070.
 
@@ -204,14 +206,15 @@ That is about 65 GB on E: (129 GB free). Every GPU stage checks free space befor
 | E-A3 | With flow pitch, does the shift term help now (revisit H2)? | dev, then test | M4 scale vs affine, ± static points | Same rule as E1 D6: affine needed if all-pixel held-out AbsRel improves ≥ 10 % relative and wins ≥ 60 % of frames; not needed if < 3 %. |
 | E-A4 | Main: does the filter work? | test (frozen M5) | M0, M1, M2, M3, M4, M5, O1, O2 | **HA4a:** road held-out AbsRel of M5 ≤ 0.0646 (≥ 50 % of the M0 → O1-date gap, Eigen 697 subset, comparable with F1). **HA4b:** M5 beats M1 and M3 on all-pixel AbsRel (paired, cluster bootstrap 95 % CI of the difference excludes 0). |
 | E-A5 | Drift and stability | test | M5, M5 −road, M1, M3 | **HA5:** drift slope of M5 not significantly ≠ 0. M5 −road drifts (shows the road term is necessary). M5 jitter ≤ M1 jitter. |
-| E-A6 | Is the uncertainty calibrated? | test | M5 | **HA6:** 2σ coverage of log a and φ in [0.85, 0.99]. |
+| E-A6 | Is the uncertainty calibrated? | test | M5 | **HA6:** 2σ coverage of log γ and φ in [0.85, 0.99]. |
 | E-A7 | Ablations and sensitivity | test | M5-x, H prior ±5 %, M6 | Descriptive. Shows what each term contributes, and that an H error maps 1:1 to scale (P2), which M6 removes. |
 | E-A8 | (optional) Metric FMs | test | UniDepthV2 / MoGe-2 / Depth Pro with M5-style calibration | Descriptive, against E1-4 headroom. |
 
 Kill / re-plan criteria (decided now so that they cannot drift):
 - If E-A0 shows that the Fisher-based std of b with flow is larger than |b| typical of
   `oracle_affine` (from E1), the shift term is dropped from M5 before any test run.
-  M5 then becomes (a, φ, ψ).
+  M5 then becomes (a, φ, ψ). **Applied 2026-12-08 (D-A10):** E-A0 triggered the criterion;
+  M5 v1 state is (log γ, φ, ψ).
 - If HA2 fails clearly (median pitch error > 0.6°), the flow term is kept only for temporal
   coupling (P8). The paper claim moves to the depth-plane + filter.
 

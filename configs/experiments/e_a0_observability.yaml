@@ -1,0 +1,88 @@
+# E-A0 (docs/blueprint_a_plan.md Section 5): synthetic check of the observation model.
+# Every constant below is fixed before the first E-A0 result and is not tuned.
+#
+# Version 2 (2026-12-08). Change from version 1: the first run (outputs/20261208-134635_
+# e_a0_observability, failed in S5) showed in S3 that the raw-plane residual of DA V2 on the
+# road stays correlated beyond the 100 px search range (125 of 153 frames capped), so the
+# "decorrelated stride" of version 1 was undefined (stride 100 leaves almost no road pixels).
+# Version 2 models the residual as a Matern-3/2 random field whose length scales are fitted
+# to the measured autocorrelation, and computes the Fisher information with that covariance
+# (GLS). The change was made before any Fisher (S5) or Monte Carlo (S6) number existed; S1,
+# S2 and S4 of the first run had passed and are unchanged.
+# Inputs (no ground truth is read except the E1 oracle summary for the kill-criterion
+# comparison, which plan Section 5 names explicitly):
+#   - development drive 0005 (D-A1): stored DA V2 raw output and road masks of the clean
+#     Phase 0 L3 candidate run, for the noise level and the realistic road-pixel layout;
+#   - E1 h2_per_frame.csv (Eigen 697, oracle_affine_huber a and b) for the "typical |b|"
+#     of the kill criterion and for the synthetic truth a, b.
+
+inputs:
+  dev_candidate_run: "outputs/20261204-102002_candidates_l3"
+  dev_drive: "2011_09_26_drive_0005_sync"
+  e1_h2h3_run: "outputs/20261208-121103_clean_e1_h2h3"
+  e1_oracle_rows: {gt: monodepth2, set: road_heldout, group: oracle}
+  e1_oracle_method: oracle_affine_huber
+
+camera:                       # KITTI 2011_09_26 P_rect_02 (read from the calibration file)
+  calib_date: "2011_09_26"
+  image_size: [375, 1242]     # rows, cols
+
+synthetic_truth:
+  H: 1.65
+  pitch_deg: 1.0
+  roll_deg: 0.0
+  a: e1_oracle_median         # median oracle_affine_huber a over Eigen 697 frames
+  b: e1_oracle_median         # median oracle_affine_huber b
+  frame_dt_s: 0.1             # KITTI 10 Hz, frame gap 1
+  road_depth_range_m: [1.0, 80.0]
+  static_points:              # synthetic non-road structure (assumption; no moving objects)
+    count: 200
+    seed: 0
+    lateral_m: [6.0, 12.0]    # walls on both sides, |X| in this range
+    height_above_road_m: [0.0, 4.0]
+    forward_m: [5.0, 60.0]
+
+noise_free_recovery:          # S1: estimators on noise-free synthetic data
+  pitch_deg: [-0.5, 1.0, 2.0]
+  roll_deg: [0.0, 0.5]
+  b: [0.0, 0.05]
+  speed_mps: [5.0, 15.0]
+  yaw_deg_per_frame: [0.0, 1.0]
+  grid: {row_start: 190, row_step: 4, col_start: 60, col_step: 8}
+  pass_abs_tol: 1.0e-8        # max abs error of pitch/roll (rad), t (units of H), b
+  pass_rel_tol: 1.0e-8        # max rel error of a and of triangulated depth
+
+noise_model:                  # S3: GT-free noise level from the dev drive
+  min_road_pixels: 2000
+  max_lag_h_px: 300
+  max_lag_v_px: 150
+  decorrelation_threshold: 0.1   # descriptive: first lag with autocorrelation below this
+  winsorize_sigma: 3.0           # residuals clipped at +-3 sigma before the autocorrelation
+  matern_fit_min_corr: 0.2       # Matern-3/2 length fitted on lags before corr < 0.2
+
+fisher:                       # S4
+  speeds_mps: [2.0, 5.0, 10.0, 20.0]
+  yaw_deg_per_frame: 0.2
+  sigma_flow_px: [0.5, 1.0]   # assumption until T7/T8 measure SEA-RAFT errors
+  # noise conditions: pixel stride, raw-noise model, flow-noise model
+  #   iid    = independent rows (optimistic for DA V2, measured to be correlated)
+  #   matern = Matern-3/2 with the S3 median length scales (flow: same lengths, an
+  #            assumption until T7/T8 measure SEA-RAFT error correlation)
+  noise_conditions:
+    iid_s4: {stride: 4, raw: iid, flow: iid}
+    corr_raw_s8: {stride: 8, raw: matern, flow: iid}
+    corr_all_s8: {stride: 8, raw: matern, flow: matern}
+  frame_step: 1               # use every frame of the dev drive
+  primary:                    # the kill-criterion number, declared before any S5 result
+    config: road_plus_flow    # P5: road term + flow plane, H known, one frame pair
+    speed_mps: 10.0
+    sigma_flow_px: 1.0
+    noise_condition: corr_all_s8
+
+monte_carlo:                  # S5: estimator spread vs Cramer-Rao on one dev frame
+  frame_index: 77             # middle frame of 0005
+  trials: 200
+  seed: 1
+  speed_mps: 10.0
+  sigma_flow_px: 1.0
+  noise_conditions: [iid_s4, corr_all_s8]
