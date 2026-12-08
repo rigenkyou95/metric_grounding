@@ -1,0 +1,109 @@
+# Blueprint A sequence protocol (plan docs/blueprint_a_plan.md v2, Section 4; CLAUDE.md 6.1).
+# Frozen 2026-12-08 after the development drives were downloaded and their frame lists
+# hashed (T3). Never edited again; a change needs kitti_seq_v2.yaml.
+
+protocol_name: kitti_seq_v1
+status: frozen
+
+inherits:                                  # crop, depth range, clipping, paired-pixel rules
+  eigen_protocol: configs/protocols/eigen_kitti_e1.yaml
+  candidate_protocol: configs/protocols/iet_kitti_v1.yaml   # camera, sampling, anchors
+
+camera: image_02
+
+splits:                                    # decision D-A1 (docs/decisions.md)
+  test:                                    # the 28 Eigen-test drives, all frames
+    rule: "drives of monodepth2 splits/eigen/test_files.txt"
+    drives:
+      - 2011_09_26_drive_0002_sync
+      - 2011_09_26_drive_0009_sync
+      - 2011_09_26_drive_0013_sync
+      - 2011_09_26_drive_0020_sync
+      - 2011_09_26_drive_0023_sync
+      - 2011_09_26_drive_0027_sync
+      - 2011_09_26_drive_0029_sync
+      - 2011_09_26_drive_0036_sync
+      - 2011_09_26_drive_0046_sync
+      - 2011_09_26_drive_0048_sync
+      - 2011_09_26_drive_0052_sync
+      - 2011_09_26_drive_0056_sync
+      - 2011_09_26_drive_0059_sync
+      - 2011_09_26_drive_0064_sync
+      - 2011_09_26_drive_0084_sync
+      - 2011_09_26_drive_0086_sync
+      - 2011_09_26_drive_0093_sync
+      - 2011_09_26_drive_0096_sync
+      - 2011_09_26_drive_0101_sync
+      - 2011_09_26_drive_0106_sync
+      - 2011_09_26_drive_0117_sync
+      - 2011_09_28_drive_0002_sync
+      - 2011_09_29_drive_0071_sync
+      - 2011_09_30_drive_0016_sync
+      - 2011_09_30_drive_0018_sync
+      - 2011_09_30_drive_0027_sync
+      - 2011_10_03_drive_0027_sync
+      - 2011_10_03_drive_0047_sync
+  dev:
+    # Rule fixed before any data was seen: 0005, plus for every recording date the
+    # Eigen-train drive(s) (monodepth2 splits/eigen_full/train_files.txt) with at least 150
+    # frames and the smallest raw-data archive; two for 09_26; 09_28 has a single candidate.
+    # Archive sizes: HTTP HEAD on the KITTI S3 bucket, 2026-12-08. Downloaded after the
+    # user's yes on 2026-12-08; archive SHA256 in outputs/downloads_dev_20261208/downloads.tsv.
+    rule: "0005 + per date smallest-archive Eigen-train drive(s) with >= 150 frames"
+    drives:
+      - 2011_09_26_drive_0005_sync         # local; 154 frames
+      - 2011_09_26_drive_0011_sync         # 939,815,328 B; 233 frames
+      - 2011_09_26_drive_0095_sync         # 1,097,371,915 B; 268 frames
+      - 2011_09_28_drive_0001_sync         # 424,412,944 B; 106 frames (only Eigen-train drive of 09_28)
+      - 2011_09_29_drive_0026_sync         # 590,851,286 B; 158 frames
+      - 2011_09_30_drive_0020_sync         # 4,474,549,463 B; 1104 frames
+      - 2011_10_03_drive_0042_sync         # 4,239,391,956 B; 1170 frames
+
+frame_lists:                               # scripts/make_seq_frame_lists.py
+  file: configs/protocols/kitti_seq_v1_drives.tsv
+  file_sha256: 0d8322be7e103d8b3cb4c65400ee513e3b43ec3789c512eea552e1e7bd07961e   # test 18,894 frames, dev 3,193
+  frame_id: "<drive>/<10-digit frame>"     # hashed with utils.hashing.sha256_lines
+
+frame_sets:
+  all_frames: "every image_02 frame of a drive; methods run through all of them"
+  evaluated: "frames with a Velodyne scan (4 frames of 0009 have none)"
+  eigen697: "frames of splits/eigen/test_files.txt (comparable with E1)"
+  subsets:
+    all: {exclude_drives: []}
+    excl_dev: {exclude_drives: [2011_09_26_drive_0009_sync]}   # legacy development drive
+
+ground_truth:                              # scripts/run_gt_cache.py (evaluation side)
+  projections:
+    monodepth2: "data/gt_monodepth2.py; primary depth GT; image size from S_rect_02"
+    legacy_v1: "legacy_v1/lidar_projection.py; rectified cam0 Z; image size from the PNG"
+  checks:
+    monodepth2_vs_gt_depths_npz: bitwise on the 697 Eigen frames
+    legacy_v1_vs_legacy_cache: bitwise on 0005 and 0009
+
+evaluation:
+  crop: garg                               # report as "Eigen split, Garg crop"
+  depth_range: {min_exclusive: 1.0, max_exclusive: 80.0}
+  clip: [1.0, 80.0]
+  min_valid_pixels: 50
+  pixel_sets: [road_heldout, standard_eigen]
+  aggregation: mean_over_frames
+
+statistics:
+  bootstrap: {kind: cluster_over_drives, resamples: 10000, seed: 20261208}
+  per_date_breakdown: true
+
+oracle_plane:                              # O2, eval/oracle_plane.py; constants fixed before
+  frame: rectified image_02                # the first O2 run, never tuned on results
+  roi:
+    z_min_m: 8.0                           # = anchor range of iet_kitti_v1
+    z_max_m: 40.0
+    x_half_width_m: 4.0                    # corridor around the ego path
+    road_mask: none                        # primary is mask-free (works on every frame)
+  ransac: {iterations: 500, threshold_m: 0.05, seed: 0}
+  refine: {threshold_m: 0.08, iterations: 5}
+  admissible: {max_tilt_deg: 15.0, h_min_m: 1.3, h_max_m: 2.1}
+  min_inliers: 200
+  validation:                              # against E1-6b oracle_date fits (camera Z, zero
+    reference_run: outputs/20261208-121937_clean_e1_oracle_extrinsics   # roll, anchors)
+    statistic: "per date, median over the date's Eigen-697 frames of O2 pitch and H"
+    tolerance: {pitch_deg: 0.2, H_m: 0.03}  # declared before the first O2 run
