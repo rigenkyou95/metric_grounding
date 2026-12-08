@@ -10,7 +10,9 @@ from pathlib import Path
 
 import numpy as np
 
-from metric_grounding.geometry.candidate import CANDIDATE_FIELDS, compute_frame_candidate
+from metric_grounding.geometry.candidate import (ANCHOR_FIELDS, CANDIDATE_FIELDS,
+                                                 compute_frame_candidate,
+                                                 compute_frame_candidate_with_anchors)
 from metric_grounding.utils.config import load_yaml
 
 REPO = Path(__file__).resolve().parents[1]
@@ -44,6 +46,25 @@ class TestFrameCandidate(unittest.TestCase):
         self.assertAlmostEqual(row["s_geo"], scale, places=4)
         self.assertGreaterEqual(row["z_min"], 8.0)
         self.assertLessEqual(row["z_max"], 40.0)
+
+    def test_anchor_rows(self):
+        road, lane, raw, scale = _synthetic_frame()
+        row, anchors = compute_frame_candidate_with_anchors("f", road, lane, raw, INTR, PROTOCOL)
+        self.assertEqual(row, compute_frame_candidate("f", road, lane, raw, INTR, PROTOCOL))
+        self.assertEqual(len(anchors), row["geo_points"])
+        self.assertEqual(tuple(anchors[0]), ANCHOR_FIELDS)
+        self.assertEqual(sum(a["ratio_valid"] for a in anchors), row["ratio_raw"])
+        self.assertEqual(sum(a["retained"] for a in anchors), row["ratio_filt"])
+        for a in anchors:
+            self.assertTrue(road[a["y"], a["x"]])
+            self.assertTrue(8.0 <= a["z_geo"] <= 40.0)
+
+    def test_anchor_rows_invalid_frame(self):
+        _, lane, raw, _ = _synthetic_frame()
+        row, anchors = compute_frame_candidate_with_anchors(
+            "f", np.zeros_like(lane), lane, raw, INTR, PROTOCOL)
+        self.assertEqual(row["candidate_valid"], 0)
+        self.assertEqual(anchors, [])
 
     def test_no_road_gives_invalid_row(self):
         _, lane, raw, _ = _synthetic_frame()
@@ -136,7 +157,9 @@ class TestReferenceCandidateReplay(unittest.TestCase):
             with np.load(REF / short / "masks" / f"{r['frame']}.npz") as z:
                 road, lane = z["road"], z["lane"]
             raw = np.load(RAW / seq / "npy" / f"{r['frame']}.npy").astype(np.float32)
-            row = compute_frame_candidate(r["frame"], road, lane, raw, INTR, PROTOCOL)
+            row, anchors = compute_frame_candidate_with_anchors(
+                r["frame"], road, lane, raw, INTR, PROTOCOL)
+            self.assertEqual(sum(a["retained"] for a in anchors), row["ratio_filt"])
             for k in ("candidate_valid", "reason", "sample_points", "geo_points",
                       "ratio_raw", "ratio_filt"):
                 self.assertEqual(str(row[k]), r[k], f"{r['frame']} {k}")

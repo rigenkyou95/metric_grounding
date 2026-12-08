@@ -11,6 +11,12 @@ Levels (CLAUDE.md Section 7):
 The whole stage runs under ``GroundTruthGuard``: LiDAR, cached GT, metric-model predictions
 and every reference result file are unreadable, and evaluation code cannot be imported.
 
+``--split eigen_test`` (L3 only, E1-5): the frames of the Eigen test split instead of whole
+sequences, grouped by drive; intrinsics from each drive's date.
+
+Every level also writes ``<sequence>/anchors.csv`` (one row per geometry anchor, see
+``geometry.candidate.ANCHOR_FIELDS``).
+
 Usage (from the repository root, in the mg-repro environment):
     python scripts/run_candidates.py                 # L1
     python scripts/run_candidates.py --level L2      # needs a CUDA GPU
@@ -18,7 +24,7 @@ Usage (from the repository root, in the mg-repro environment):
 
 Output: outputs/<YYYYMMDD-HHMMSS>_candidates_<level>/
     manifest.json, config.yaml, run.log, input_sha256.json,
-    <sequence>/candidate_per_frame.csv, (L2, L3) <sequence>/masks/<frame>.npz,
+    <sequence>/candidate_per_frame.csv, <sequence>/anchors.csv, (L2, L3) <sequence>/masks/<frame>.npz,
     (L3) <sequence>/depth_rel/<frame>.npy
 """
 
@@ -38,8 +44,9 @@ import numpy as np  # noqa: E402
 
 from metric_grounding.data.kitti_calib import load_kitti_calib  # noqa: E402
 from metric_grounding.data.kitti_raw import drive_dirs  # noqa: E402
-from metric_grounding.geometry.candidate import (CANDIDATE_FIELDS,  # noqa: E402
-                                                 compute_frame_candidate)
+from metric_grounding.data.splits import read_split_file  # noqa: E402
+from metric_grounding.geometry.candidate import (ANCHOR_FIELDS, CANDIDATE_FIELDS,  # noqa: E402
+                                                 compute_frame_candidate_with_anchors)
 from metric_grounding.utils.config import dump_yaml, load_yaml  # noqa: E402
 from metric_grounding.utils.gt_guard import GroundTruthGuard  # noqa: E402
 from metric_grounding.utils.hashing import sha256_file, sha256_lines  # noqa: E402
@@ -75,17 +82,19 @@ def build_guard(paths, sequences, level) -> GroundTruthGuard:
             dirs.append(legacy["cached_relative_depth"])
     else:
         files = [p for p in ref.rglob("*") if p.is_file() and p.parent.name != "masks"]
+    files = list(files) + [paths["monodepth2"]["eigen_gt_depths"]]
     return GroundTruthGuard(forbidden_dirs=dirs, forbidden_files=files)
 
 
-def write_rows(path: Path, rows) -> None:
+def write_rows(path: Path, rows, fields=CANDIDATE_FIELDS) -> None:
     with open(path, "x", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(CANDIDATE_FIELDS))
+        writer = csv.DictWriter(f, fieldnames=list(fields))
         writer.writeheader()
         writer.writerows(rows)  # None is written as an empty field
 
 
-def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, inputs, log):
+def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, inputs, log,
+                 frames=None):
     import cv2  # local: only needed for L2 image reading
 
     _, drive_dir = drive_dirs(paths["kitti_raw_root"], seq)
@@ -96,7 +105,12 @@ def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, i
     seq_dir = out_dir / seq
     seq_dir.mkdir()
 
-    if level == "L3":
+    if frames is not None:
+        if level != "L3":
+            raise ValueError("a frame list (split mode) requires level L3")
+        stems = list(frames)
+        (seq_dir / "depth_rel").mkdir()
+    elif level == "L3":
         # All images (the legacy DA V2 batch script processed every image_02 frame).
         stems = sorted(p.stem for p in image_dir.glob("*.png"))
         (seq_dir / "depth_rel").mkdir()
@@ -111,7 +125,7 @@ def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, i
         (seq_dir / "masks").mkdir()
     log.info("%s: %d frames, intrinsics %s", seq, len(stems), intr)
 
-    rows = []
+    rows, anchor_rows = [], []
     for stem in stems:
         image = None
         if level != "L1":
@@ -135,9 +149,12 @@ def run_sequence(seq, level, segmenter, depth_model, paths, protocol, out_dir, i
         else:
             road, lane, _ = segmenter(image)
             np.savez_compressed(seq_dir / "masks" / f"{stem}.npz", lane=lane, road=road)
-        rows.append(compute_frame_candidate(stem, road, lane, raw, intr, protocol))
+        row, anchors = compute_frame_candidate_with_anchors(stem, road, lane, raw, intr, protocol)
+        rows.append(row)
+        anchor_rows += anchors
 
     write_rows(seq_dir / "candidate_per_frame.csv", rows)
+    write_rows(seq_dir / "anchors.csv", anchor_rows, ANCHOR_FIELDS)
     n_valid = sum(r["candidate_valid"] for r in rows)
     log.info("%s: %d / %d frames have a valid candidate", seq, n_valid, len(rows))
     return stems, n_valid, intr
@@ -184,19 +201,30 @@ def main() -> int:
     ap.add_argument("--protocol", default="configs/protocols/iet_kitti_v1.yaml")
     ap.add_argument("--paths", default="configs/paths.yaml")
     ap.add_argument("--sequences", nargs="*", default=None)
+    ap.add_argument("--split", choices=["eigen_test"], default=None,
+                    help="L3 only: run the frames of this split instead of whole sequences")
     ap.add_argument("--name", default=None)
     args = ap.parse_args()
     name = args.name or f"candidates_{args.level.lower()}"
 
     paths = load_yaml(REPO / args.paths)
     protocol = load_yaml(REPO / args.protocol)
-    sequences = args.sequences or list(protocol["sequences"])
+    split_frames = None
+    if args.split:
+        if args.level != "L3" or args.sequences:
+            raise ValueError("--split needs --level L3 and no --sequences")
+        split_frames = {}
+        for e in read_split_file(paths["monodepth2"]["eigen_test_files"]):
+            split_frames.setdefault(e.drive, []).append(e.frame)
+        sequences = list(split_frames)
+    else:
+        sequences = args.sequences or list(protocol["sequences"])
     config = {"stage": "candidates", "level": args.level,
               "mask_source": ("reference_primary_masks" if args.level == "L1"
                               else "twinlitenetpp_rerun"),
               "depth_source": ("dav2_rerun" if args.level == "L3"
                                else "cached_relative_depth"),
-              "sequences": sequences,
+              "sequences": sequences, "split": args.split,
               "seed": SEED if args.level != "L1" else None,
               "protocol": protocol, "paths": paths}
 
@@ -225,8 +253,9 @@ def main() -> int:
                                       repo_root=REPO, checkpoints=checkpoints,
                                       seed=config["seed"])
             for seq in sequences:
-                stems, n_valid, intr = run_sequence(seq, args.level, segmenter, depth_model,
-                                                    paths, protocol, run_dir, inputs, log)
+                stems, n_valid, intr = run_sequence(
+                    seq, args.level, segmenter, depth_model, paths, protocol, run_dir, inputs,
+                    log, frames=split_frames[seq] if split_frames else None)
                 all_stems += [f"{seq}/{s}" for s in stems]
                 summary[seq] = {"frames": len(stems), "valid_candidates": n_valid,
                                 "intrinsics": intr}
