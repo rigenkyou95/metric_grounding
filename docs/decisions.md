@@ -90,3 +90,25 @@ when roll ≠ 0. The user replied "保留最佳可追溯性，加入oracle但改
   plane: the median of O2 over the Eigen-697 frames of the group (the statistic declared for
   the O2 validation before its run). The road AbsRel is recomputed with these extrinsics. Both
   references (O1 and the 3-D-plane oracle) are reported, and so is the gap fraction relative to each.
+
+## 2026-12-08: D-A12 M1 on KITTI uses a labelled no-hood adaptation (T4)
+
+Context: the legacy HOLD confidence (`legacy_v1/hold_state_machine.py`, verified bitwise
+against the seven-video record in T4) needs a hood confidence and a hood soft prior, which the
+KITTI candidate pipeline (M0) does not have (`docs/blueprint_a_t4_results.md` Section 4). The
+user replied (2026-12-08): "在当前场景无必要可以使用标记kitti适配的方法，在后续如需提供我的视频数据则可以加上"
+(their own videos are recorded from behind the windscreen near the rear-view mirror and do show
+part of the hood).
+
+- **D-A12a:** on KITTI, M1 is run as **`hold_legacy_v1_kitti`** (labelled "KITTI adaptation of
+  M1" in every table): scale candidate = M0 (frozen KITTI candidate protocol, `iet_kitti_v1`:
+  min 8 ratios, eps 1e-8); state machine and confidence weights unchanged from
+  `configs/methods/hold_legacy_v1.yaml`; hood soft prior = 0 everywhere and `hood_conf` = 1.0
+  (no hood in KITTI frames, so the hood term never penalises). These two constants are fixed
+  here, before any KITTI M1 run, and are not tuned; the user may still change them until the
+  first KITTI M1 result exists (as D-A4).
+- **D-A12b:** the hood stage of the legacy video front end is added only if the user's own
+  videos (which contain the hood) are used later; it is not ported for KITTI.
+- **D-A12c (working rule):** commits that only update a document's record paths to the
+  official clean re-run need no separate confirmation from the user; all other commits still
+  need "提交".
