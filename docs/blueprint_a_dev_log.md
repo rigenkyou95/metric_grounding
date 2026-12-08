@@ -1,0 +1,9 @@
+# Blueprint A development log
+
+Every run on development drives (D-A1; CLAUDE.md Section 6.1) is listed here, so the number of
+configurations tried is visible. One line per run: date, work item, run directory, config
+(and SHA256 where one exists), purpose, and whether any constant was chosen from it.
+
+| Date | Item | Run | Config | Purpose | Constant chosen from it? |
+|---|---|---|---|---|---|
+| 2026-12-08 | T5 | `outputs/20261208-184341_dev_plane_estimates_0005` | `configs/experiments/e_a1_depth_plane.yaml` v1 | Debug the M2 / M2-band / M2-McC method stage on 0005 (GT guard clean, 153 / 147 / 153 of 154 frames valid) and check the pitch and roll sign conventions against the dev O2 run `outputs/20261208-173747_clean_oracle_plane_dev` (roll: Spearman ρ 0.83 between M2 and O2, same sign; M2 pitch median −0.37° below O2). | No. The config was written before this run and is unchanged. |
