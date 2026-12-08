@@ -34,6 +34,10 @@ fm_weights:                       # E1 foundation models; weights/ is git-ignore
   dav2_metric_vkitti_vitb: "weights/dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vitb.pth"
   dav2_metric_vkitti_vitl: "weights/dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vitl.pth"
 
+flow_weights:                     # SEA-RAFT (D-A2); weights/ is git-ignored (scripts/download_sea_raft_weights.sh)
+  sea_raft_tartan_c_t_m: "weights/sea_raft/Tartan-C-T432x960-M/model.safetensors"
+  sea_raft_tskh_kitti_m: "weights/sea_raft/Tartan-C-T-TSKH-kitti432x960-M/model.safetensors"   # secondary row only
+
 legacy_fm_predictions:            # legacy outputs used only as reproduction targets
   unidepth_v2_vitl: "E:/detected sys/highway_perception_v2/outputs/kitti/revision_2026/unidepthv2_baseline_verified/predictions"
 
@@ -41,3 +45,4 @@ upstream_clones:                  # full upstream git clones (outside the repo),
   UniDepth: "E:/research/external/UniDepth"
   MoGe: "E:/research/external/MoGe"
   ml-depth-pro: "E:/research/external/ml-depth-pro"
+  SEA-RAFT: "E:/research/external/SEA-RAFT"

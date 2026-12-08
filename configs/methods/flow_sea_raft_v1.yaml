@@ -1,0 +1,56 @@
+# Optical-flow stage of Blueprint A (work item T7; decisions D-A2, D-A7, D-A13).
+# Entry point: scripts/run_flow.py. Code: src/metric_grounding/flow/.
+#
+# Every value below was fixed on 2026-12-08 before any flow was computed on a test drive and
+# before any downstream result (E-A2 / E-A3) exists. This stage applies no threshold: the
+# road / non-road split, the cycle-consistency gate and the uncertainty gate belong to the
+# downstream measurement config (T8), which is tuned on development drives only and frozen
+# before its first test run. A change to this file creates flow_sea_raft_v2.yaml.
+
+method_name: flow_sea_raft_v1
+status: frozen
+
+model:
+  name: SEA-RAFT (M), Tartan-C-T432x960-M         # D-A2: no KITTI image in training
+  weights_key: sea_raft_tartan_c_t_m              # configs/paths.yaml flow_weights
+  weights_sha256: 41f9a087377a4d3578e57e461cc07642a41dfe5fde992215d4d26288ddba27c7
+  eval_cfg: third_party/SEA-RAFT/config/eval/kitti-M.json   # upstream: iters 4, scale 0
+  eval_cfg_sha256: f0eb84ea31dd1f00eb999d57e511432f9212f718eeddb9a2fba8cbf1856e7452
+  input: "uint8 RGB image_02 PNG (cv2 decode, BGR->RGB), float32 in [0, 255], native size"
+  batch_size: 1          # one flow field per forward pass. Fixed: batch composition changes the
+                         # output (measured 2026-12-08 on 0005: up to 0.20 px between batch 1
+                         # and batch 2), so a pair's flow must not depend on what runs with it.
+  deterministic: {cudnn_deterministic: true, cudnn_benchmark: false}
+
+secondary_model:         # D-A2: reported once as a secondary row (run_flow.py --secondary);
+                         # same settings, only the weights differ
+  name: SEA-RAFT (M), Tartan-C-T-TSKH-kitti432x960-M   # trained on KITTI-2015 flow (200 pairs)
+  weights_key: sea_raft_tskh_kitti_m
+  weights_sha256: 9a2d2a9b9e788736c0f177a17edb8cfaa3a18542242dcaeaab3f41f957e4de5a
+
+pairs:
+  rule: "(s, t) = (t - gap, t), past frame first (data.sequences.causal_pairs)"
+  gaps: [1, 2, 3, 5]     # 0.1-0.5 s at 10 Hz; E-A2 reports against the gap, and the gap used by
+                         # the filter is chosen on development drives (T8) from this set
+  flows_per_pair:
+    flow_ts: "model(I_t, I_s): from the later frame t to the earlier frame s"
+    flow_st: "model(I_s, I_t): used for the cycle residual (and stored dense on dev)"
+
+sparse:                  # all splits; the only flow data of test drives (D-A13)
+  grid_frame: t          # grid on the later frame
+  stride_px: 4
+  offset_px: 2           # rows / cols = 2, 6, 10, ... (pixel centres)
+  region: whole_image    # no mask is applied here (masks of T6 are joined downstream)
+  fields:
+    rows: int32
+    cols: int32
+    flow: float32        # flow_ts at the grid pixel (exact copy); match q = p + flow
+    cycle: float16       # flow_ts(p) + bilinear(flow_st)(q); NaN if q is outside frame s
+    info: float16        # raw SEA-RAFT uncertainty head of flow_ts (4 channels)
+  file: "<drive>/sparse_g<gap>/<frame_t>.npz (np.savez, uncompressed)"
+
+dense:                   # development drives only (D-A13): tuning, ablations, figures
+  splits: [dev]
+  gaps: [1]
+  fields: {flow_ts: float32, flow_st: float32}   # full resolution (H, W, 2) each
+  file: "<drive>/dense_g<gap>/<frame_t>.npz (np.savez, uncompressed)"

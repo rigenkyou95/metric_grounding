@@ -34,3 +34,21 @@ SHA256 of that revision. Hashes are also in `configs/protocols/eigen_kitti_e1.ya
 | DA-V2 Metric VKITTI Small | `dav2_metric_vkitti/depth_anything_v2_metric_vkitti_vits.pth` | `depth-anything/Depth-Anything-V2-Metric-VKITTI-Small` @ `c725b858` | `9203e538d35255c90dda4b7fedb47ff33fe725497bcca3b1e53b3a65ee63f0cb` |
 | DA-V2 Metric VKITTI Base (variant check only) | `…_vitb.pth` | `…-VKITTI-Base` @ `e96fd0c8` | `4dad67a7cc10b462bca48e6b8569c762b8eb3c1adada170a3851a6d3ba37bb3e` |
 | DA-V2 Metric VKITTI Large (variant check only) | `…_vitl.pth` | `…-VKITTI-Large` @ `070e97e4` | `239b1054a369e66da2576e9a118d6d7c12d90dc8ebe609579a9a09cd8e05fe38` |
+
+## Optical flow: SEA-RAFT (T7, decision D-A2; `weights/`, git-ignored; `scripts/download_sea_raft_weights.sh`)
+
+Downloaded 2026-12-08 from pinned Hugging Face revisions; both SHA256 equal the Hub LFS SHA256
+of that revision. `MemorySlices` is the Hugging Face account of the first author (Yihan Wang),
+linked from the upstream README. Code: `third_party/SEA-RAFT` at upstream commit `9137517b`
+(`README_PIN.md`). Training data: `docs/fm_training_data.md`, section "SEA-RAFT".
+
+| Role | File | HF repo @ revision | Bytes | SHA256 |
+|---|---|---|---|---|
+| primary (all T7/T8 runs) | `sea_raft/Tartan-C-T432x960-M/model.safetensors` | `MemorySlices/Tartan-C-T432x960-M` @ `0ab5da9ac5e6b9c174f420b876ae3d85449c07dd` | 78,778,760 | `41f9a087377a4d3578e57e461cc07642a41dfe5fde992215d4d26288ddba27c7` |
+| secondary row only (KITTI-fine-tuned) | `sea_raft/Tartan-C-T-TSKH-kitti432x960-M/model.safetensors` | `MemorySlices/Tartan-C-T-TSKH-kitti432x960-M` @ `695dd3938858641b87d85b87d2e478004b4bdbbc` | 78,778,760 | `9a2d2a9b9e788736c0f177a17edb8cfaa3a18542242dcaeaab3f41f957e4de5a` |
+
+Loading note: the safetensors file stores each shared tensor once. Upstream `BasicBlock`
+registers its downsample BatchNorm twice (`bn3` and `downsample.1`), so the 16
+`*.downsample.1.*` names are absent from the file; the wrapper accepts a missing key only if it
+is the same storage as a loaded key (`flow/sea_raft.py::load_state_dict_checked`), and a test
+checks that a different random initialisation gives a bitwise identical output.

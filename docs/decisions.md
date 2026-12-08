@@ -112,3 +112,27 @@ part of the hood).
 - **D-A12c (working rule):** commits that only update a document's record paths to the
   official clean re-run need no separate confirmation from the user; all other commits still
   need "提交".
+
+## 2026-12-08: D-A13 flow storage: sparse grid on all drives, dense flow on development drives only (T7; amends D-A7)
+
+Status: **accepted 2026-12-08.** Context: before T7 the user asked how sparse vs dense flow
+storage affects the paper and how long each takes, and wrote "请预估这两种选择的计算时间，并结合我想要发表顶会论文给出一个你的推荐，我尊重你的所有建议".
+The T7 thread measured the cost (computation time is nearly the same for all options, about
+5 h; the options differ in disk: about 51 GB sparse only, about 74 GB with dense development
+flow, about 212 GB with dense gap-1 flow on all drives) and recommended the split below, which
+the user's message accepts. Nothing had been run on a test drive.
+
+- **D-A13a (all drives, the only flow data of test drives):** as D-A7, sparse correspondences
+  on a stride-4 grid (offset 2) of the later frame t of every pair (t − gap, t), over the whole
+  image, with the SEA-RAFT flow (float32), the forward-backward cycle residual (float16, NaN
+  where the match leaves the image) and the raw SEA-RAFT uncertainty head (float16). Gaps
+  {1, 2, 3, 5}. No mask and no threshold is applied when storing: road / non-road selection and
+  the cycle and uncertainty gates belong to the downstream measurement config (T8), chosen on
+  development drives only and frozen before its first test run. All main results and official
+  records use these files. Config: `configs/methods/flow_sea_raft_v1.yaml` (frozen).
+- **D-A13b (development drives only):** in addition, the full-resolution forward and backward
+  flows (float32) for gap 1, for sampling studies, ablations and figures. Measured 7.25 MB per
+  pair (about 23 GB for the 3,186 gap-1 pairs of the 7 development drives).
+- **D-A13c:** the grid stride, offset, gaps and stored fields are fixed by the frozen config;
+  a test-drive figure or ablation that needs dense flow is computed on demand from the frozen
+  config (the stage is bitwise deterministic, T7) and labelled as such.
