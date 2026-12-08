@@ -1,7 +1,9 @@
 # T6 results: sequence inputs for all frames
 
-Status: **preliminary** (dirty tree, base ce9b1f5). The official full runs on test and
-development drives follow on a clean commit (Section 4); nothing in Section 4 has been run yet.
+Status: **official record = clean runs at commit b13abb2** (Section 4; record file
+`outputs/t6_clean_b13abb2.log`). T6 acceptance passed: all 22,087 frames of the 35 drives
+processed, and the 697 Eigen frames are bitwise equal to E1-5. Sections 2–3 describe the
+preliminary dirty-tree runs (base ce9b1f5) made before the commit.
 Labels: [verified] = checked in a run listed here; [estimate] = computed from measured numbers,
 not yet observed; [plan] = not run.
 
@@ -73,14 +75,27 @@ image hashing and file writing (CUDA, RTX 4070); peak GPU memory allocated 1.18 
 Only one copy of the full output is written: the preliminary check used the 697 Eigen frames
 (1.3 GB), and the full runs are made once, on the clean commit, as the official record.
 
-## 4. Official runs on the clean commit [plan]
+## 4. Official runs on the clean commit b13abb2 [verified]
+
+Commands (record `outputs/t6_clean_b13abb2.log`, run one after another; every manifest has
+git `b13abb2`, `dirty: false`):
 
 ```
 python scripts/run_seq_inputs.py --split test --name clean_seq_inputs_test
 python scripts/run_seq_inputs.py --split dev  --name clean_seq_inputs_dev
-python scripts/compare_seq_inputs.py --run outputs/<clean_seq_inputs_test> \
-    --reference outputs/20261208-120834_clean_e1_candidates_eigen_l3 --name clean_compare_seq_inputs_e1_5
+python scripts/compare_seq_inputs.py --run outputs/20261208-202305_clean_seq_inputs_test     --reference outputs/20261208-120834_clean_e1_candidates_eigen_l3 --name clean_compare_seq_inputs_e1_5
 ```
 
-Acceptance (fixed before the runs): the comparison passes on all 697 Eigen frames; every drive's
-processed frame list equals the TSV; GT guard records no blocked access.
+| Run | Frames | Valid M0 | Written | Wall | Notes |
+|---|---|---|---|---|---|
+| `outputs/20261208-202305_clean_seq_inputs_test` | 18,894 (28 drives) | 18,242 | 35,377,883,461 B | 3,478 s | frame list SHA256 `02ac6aed…da72`; GT guard: no blocked access, eval not imported |
+| `outputs/20261208-212106_clean_seq_inputs_dev` | 3,193 (7 drives) | 3,183 | 5,976,313,022 B | 597 s | frame list SHA256 `5a206591…7484`; GT guard clean; listed in `docs/blueprint_a_dev_log.md` |
+| `outputs/20261208-213105_clean_compare_seq_inputs_e1_5` | 697 (28 drives) | — | — | — | **passed: 697 / 697 frames equal** (depth file, mask file, M0 row, anchors); anchors 126,052 = 126,052; CSV headers equal |
+
+Acceptance (fixed before the runs) [verified]: the comparison passes on all 697 Eigen frames;
+every drive's frame list equals the frozen TSV (checked before the GPU stage; counts 18,894 and
+3,193); GT guard records no blocked access. Peak GPU memory allocated 1.18 GB in both runs.
+Measured size: 41.35 GB in total (estimate in Section 3: 41.5 GB).
+
+Valid M0 is the legacy candidate validity (at least 8 ratios before and after the IQR filter);
+the 662 frames without a valid M0 are kept, and the causal methods run through them.
