@@ -1,8 +1,17 @@
 # T3 results: sequence protocol, GT cache, O2 oracle road plane
 
-Status: **preliminary** (dirty tree; protocol `kitti_seq_v1` frozen 2026-12-08 after the dev
-drives were hashed, Section 6). Official records are re-run on a clean commit after the
-protocol is frozen. Labels: [verified] = checked here; [diagnostic] = analysis not declared
+Status: **official**. Clean re-run at commit c3837aa (manifests `dirty: false`); every
+output is byte-identical to the preliminary dirty-tree runs named below (GT npz SHA256 of
+all 35 drives, O2 `per_frame.csv` / `per_frame_roadmask.csv`, diagnostic `result.json`).
+Official records:
+- GT cache, test + dev: `outputs/20261208-171014_clean_gt_cache`
+- O2 test (with road-mask variant): `outputs/20261208-172458_clean_oracle_plane_test`
+- O2 dev: `outputs/20261208-173747_clean_oracle_plane_dev` (validation not applicable:
+  `all_dates_pass: null`)
+- O2 vs E1-6b diagnostic: `outputs/20261208-174015_diag_o2_vs_e1`
+
+The protocol `kitti_seq_v1` was frozen on 2026-12-08, after the dev drives were hashed
+(Section 6). Labels: [verified] = checked here; [diagnostic] = analysis not declared
 before the run; [hypothesis] = not tested.
 
 ## 1. Data layer and protocol
