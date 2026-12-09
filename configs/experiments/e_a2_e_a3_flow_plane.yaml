@@ -1,0 +1,137 @@
+# E-A2 / E-A3 (docs/blueprint_a_plan.md v2 Section 5; work item T8): the flow-plane estimator
+# M4 on real data, its pitch against O2 (E-A2), and the shift question revisited with the flow
+# pitch (E-A3).
+#
+# Written on 2026-12-09 BEFORE any T8 run on development or test drives. The development
+# runs of T8 may only select M4 constants from the candidate grid below, by the selection
+# rule below; the selected constants are written to configs/methods/flow_plane_v1.yaml
+# (status frozen) and to docs/decisions.md before the first T8 run on a test drive. The
+# hypothesis rules (HA2, the E-A3 rule) are those of plan Section 5 (D-A4), stated here in
+# operational form. Every other constant (RANSAC, static-point gates, E-A3 fit pixels) is
+# fixed here and not tuned. A change of this file after the first test result creates
+# version 2, and both versions are reported.
+
+version: 1
+
+inputs:
+  dev:
+    flow_run: "outputs/20261208-221505_clean_flow_dev"           # T7 official, primary weights
+    seq_inputs_run: "outputs/20261208-212106_clean_seq_inputs_dev"  # T6 official (masks, DA V2 raw, M0)
+    o2_run: "outputs/20261208-173747_clean_oracle_plane_dev"     # T3 official O2 (evaluation only)
+  test:
+    flow_run: "outputs/20261208-225659_clean_flow_test"
+    seq_inputs_run: "outputs/20261208-202305_clean_seq_inputs_test"
+    o2_run: "outputs/20261208-172458_clean_oracle_plane_test"
+  gt_cache_run: "outputs/20261208-171014_clean_gt_cache"          # monodepth2 + legacy_v1 (camz) maps
+  secondary_flow_run_test: null   # KITTI-fine-tuned SEA-RAFT (D-A2), run after the gap is fixed
+
+camera_prior:
+  H_m: 1.65            # fixed prior of every RGB-only method (iet_kitti_v1 / kitti_seq_v1)
+  raw_clip_min: 1.0e-6 # D_rel = 1 / clip(raw, 1e-6), as M0
+
+m4:
+  # Flow-plane estimator (geometry/flow_plane.py, P4). Pair (t - gap, t); correspondences =
+  # stored stride-4 grid of frame t; x0 = frame t, x1 = frame s (normal of frame t, causal).
+  fixed:               # not tuned
+    ransac_threshold_px: 1.0      # transfer error, converted with the mean focal length
+    ransac_iters: 500             # geometry/homography.estimate_plane_motion default
+    seed: 0                       # per pair: seed * 2^32 + crc32("<drive>/<frame_t>/g<gap>")
+    min_correspondences: 100      # after road selection and gates
+    min_inliers: 100              # RANSAC inliers
+    min_translation: 0.02         # |T/H| below this -> invalid ("small_translation", P6)
+    erosion_px: 5                 # used only by road_select = eroded_ts
+    refinement: "Huber Gauss-Newton on (R, T/H, pitch, roll), homography.refine_plane_motion"
+    valid: "solution exists, >= min_inliers, |t| >= min_translation, finite covariance"
+  grid:                # candidate values; chosen on development drives only
+    gap: [1, 2, 3, 5]
+    road_select: [mask_t, mask_ts, eroded_ts]
+    cycle_max_px: [null, 2.0, 1.0, 0.5]
+    log_b_max: [null, 1.0]        # SEA-RAFT expected log b (upstream heat map); 1.0 ~ b = 2.7 px
+  selection_rule:
+    frames: "development frames t >= 5 with O2 status ok and OXTS ground speed at frame t
+      > 2 m/s (the HA2 stratum; t >= 5 so that every gap has a pair)"
+    coverage: "fraction of these frames with a valid M4 estimate; a config is eligible iff
+      coverage >= 0.95"
+    objective: "pooled median over the eligible config's valid frames of |pitch_M4 - pitch_O2|
+      (degrees); smallest wins"
+    tie_break: "configs within 0.01 deg of the smallest objective: smaller maximum over the five
+      dates of |median signed pitch error|; then larger coverage; then grid order (gap, then
+      road_select, cycle_max_px, log_b_max as listed, null first)"
+    output: "configs/methods/flow_plane_v1.yaml (status frozen) + decision record, before any
+      T8 test run"
+
+e_a2:
+  frames: "frames t >= gap of the split with O2 status ok; evaluated stratum: OXTS ground
+    speed at frame t > 2 m/s (evaluation side only)"
+  error: "pitch_M4 - pitch_O2 and roll_M4 - roll_O2, degrees; O2 = per-frame LiDAR plane in
+    the rectified image_02 frame"
+  HA2:
+    rule: "holds iff the pooled median |pitch error| <= 0.3 deg AND for every recording date
+      |median signed pitch error| <= 0.2 deg, on the valid M4 frames of the stratum; point
+      estimates"
+    coverage: "fraction of the stratum with a valid M4 estimate, reported with the rule"
+    kill_criterion: "plan Section 5: if the median |pitch error| > 0.6 deg, the flow term is
+      kept only for temporal coupling (P8)"
+    ci: "cluster bootstrap over drives (10,000 resamples, seed 20261208), percentile 95 %, of
+      the median |error| and of each date's median signed error (descriptive)"
+  breakdowns:          # descriptive
+    speed_mps: [0, 2, 5, 10, 20, 1000]            # OXTS ground speed at frame t
+    yaw_rate_deg_s: [0, 2, 5, 10, 1000]           # |OXTS wu| at frame t
+    gap: "all gaps of the development grid run (development); chosen gap on test"
+    roll: "roll error reported like pitch (no hypothesis)"
+  translation_check:   # descriptive validation of |T/H| (evaluation side)
+    distance: "OXTS travelled distance from frame s to t, trapezoidal integration of the ground
+      speed over the packets s..t (data/oxts.distance_from_speed)"
+    rows: ["|t| * 1.65 (prior)", "|t| * H_O2(frame t) (oracle height)"]
+    statistic: "median and median |log| of the ratio to the OXTS distance, speed > 2 m/s"
+  secondary_row: "same frozen M4 config on the KITTI-fine-tuned SEA-RAFT flow of the test drives
+    (D-A2), reported once"
+
+e_a3:
+  # Depth alignment of frame t with the M4 plane of the frozen config (gap, gates).
+  frames: "evaluated frames (Velodyne present, >= 50 GT pixels) with a valid M4 estimate and
+    valid fits of all four M4 rows (a > 0)"
+  road_anchors: "stride-4 grid pixels of frame t (the stored grid) inside the road mask of t
+    whose M4-plane depth Z = H / (n^T r) lies in the anchor range 8-40 m (iet_kitti_v1); raw
+    DA V2 value at the exact pixel; x = 1 / Z"
+  static_points:       # P7; gates fixed here, not tuned
+    candidates: "grid pixels of frame t outside the road mask of t whose match stays in frame s"
+    cycle_max_px: 1.0
+    epipolar_max_px: 1.0           # distance to the epipolar line of the M4 motion, frame s
+    parallax_min_deg: 1.0
+    depth_range_m: [1.0, 80.0]     # triangulated camera-Z depth in frame t, T = t * H_prior
+  fit: "geometry/robust_fit.huber_fit constants (E1 D8); the Siegel start of the affine fit uses
+    at most 2,000 points (every k-th, flow_plane.huber_fit_capped); scale start median ratio"
+  rows:
+    m4_scale: "raw = a / Z on road anchors; depth a / raw"
+    m4_affine: "raw = a / Z + b on road anchors; depth a / (raw - b)"
+    m4s_scale: "same, road anchors + static points"
+    m4s_affine: "same, road anchors + static points"
+    descriptive:
+      m0: "legacy candidate s_geo (T6), depth s * D_rel"
+      m2: "E-A1 M2 (all road-mask pixels, stride 1, decompose_b0)"
+      m4_p5_scale: "(a, b) = solve_ab_given_n(c_M2fit, n_M4, H); depth a * D_rel (b dropped)"
+      m4_p5_affine: "same (a, b); depth a / (raw - b)"
+      oracle_frame_plane_scale: "road anchors with the O2 plane (n_O2, H_O2) instead of M4;
+        scale-only (evaluation side)"
+      oracle_frame_plane_affine: "same, affine"
+      oracle_frame_scale: "E1 O3: Huber raw = a / gt on GT-mask road pixels (in-sample)"
+      oracle_frame_affine: "E1 O3 affine (in-sample)"
+  pixel_sets:
+    all_heldout: "GT mask (standard_eigen: Garg crop, 1 < gt < 80) minus the fit pixels of the
+      four M4 rows (road anchors and static points of the frame)"
+    road_heldout: "all_heldout AND road mask of t (secondary)"
+  scoring: "each scale/affine pair on the intersection of the two rows' valid pixels (affine
+    depth is invalid where raw <= b; failures counted and reported); metrics after clipping
+    to [1, 80]"
+  gt: [monodepth2, camz]           # monodepth2 primary (E1 D7), camz secondary
+  rule:                            # E1 D6, applied twice: E-A3a road anchors, E-A3b + static
+    statistic: "mean all_heldout AbsRel over the frames, GT monodepth2, subset all"
+    needed: "affine improves >= 10 % relative to scale AND wins >= 60 % of the frames"
+    not_needed: "improvement < 3 % or affine worse"
+    otherwise: inconclusive
+    ci: "cluster bootstrap over drives of the relative improvement and the win fraction"
+
+statistics:
+  bootstrap: {kind: cluster_over_drives, resamples: 10000, seed: 20261208, interval: percentile_95}
+  per_date_breakdown: true

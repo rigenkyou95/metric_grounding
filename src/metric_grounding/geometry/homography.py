@@ -38,6 +38,16 @@ def skew(w: np.ndarray) -> np.ndarray:
     return np.array([[0.0, -w[2], w[1]], [w[2], 0.0, -w[0]], [-w[1], w[0], 0.0]])
 
 
+def skew_batch(w: np.ndarray) -> np.ndarray:
+    """``skew`` of every row of ``w`` (N, 3) -> (N, 3, 3); element-wise equal to ``skew``."""
+    w = np.asarray(w, dtype=np.float64)
+    S = np.zeros((w.shape[0], 3, 3))
+    S[:, 0, 1], S[:, 0, 2] = -w[:, 2], w[:, 1]
+    S[:, 1, 0], S[:, 1, 2] = w[:, 2], -w[:, 0]
+    S[:, 2, 0], S[:, 2, 1] = -w[:, 1], w[:, 0]
+    return S
+
+
 def so3_exp(w: np.ndarray) -> np.ndarray:
     """Rodrigues formula."""
     w = np.asarray(w, dtype=np.float64)
@@ -257,7 +267,7 @@ def transfer_jacobian(R0: np.ndarray, theta: np.ndarray, x0: np.ndarray) -> np.n
     N = r.shape[0]
     dp = np.zeros((N, 3, 8))
     # d(R r)/dw = -[R r]x  (left perturbation)
-    dp[:, :, 0:3] = -np.array([skew(v) for v in Rr])
+    dp[:, :, 0:3] = -skew_batch(Rr)
     dp[:, :, 3:6] = (r @ n)[:, None, None] * np.eye(3)[None]
     dp[:, :, 6:8] = t[None, :, None] * (r @ dn)[:, None, :]
     pz = p[:, 2]

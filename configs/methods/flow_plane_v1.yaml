@@ -1,0 +1,32 @@
+# Flow-plane measurement M4 of Blueprint A (work item T8; decision D-A14).
+# Code: src/metric_grounding/geometry/flow_plane.py; entry point scripts/run_flow_plane.py.
+#
+# Selected on 2026-12-09 on development drives only, by the selection rule declared in
+# configs/experiments/e_a2_e_a3_flow_plane.yaml v1 (m4.selection_rule), from the grid run
+# outputs/20261209-095015_flow_plane_grid_dev (24 configs x 4 gaps = 96 candidates) and its
+# evaluation outputs/20261209-115230_e_a2_select_dev (selection.json). Frozen before any T8
+# run on a test drive. A change creates flow_plane_v2.yaml.
+
+method_name: flow_plane_v1
+status: frozen
+
+flow_config: configs/methods/flow_sea_raft_v1.yaml   # stored sparse stride-4 grid of frame t
+gap: 1                         # pair (t - 1, t)
+m4:
+  road_select: eroded_ts       # grid pixel in the eroded road mask of t AND match in the eroded mask of s
+  erosion_px: 5                # square (2*5+1)^2 structuring element; outside the image = not road
+  cycle_max_px: 0.5            # forward-backward cycle residual gate
+  log_b_max: null              # no SEA-RAFT uncertainty gate
+  ransac_threshold_px: 1.0     # fixed in the experiment config (not tuned)
+  ransac_iters: 500
+  seed: 0
+  min_correspondences: 100
+  min_inliers: 100
+  min_translation: 0.02        # |T/H|; below -> invalid (P6)
+
+development_result:            # selection.json, frames t >= 5, O2 ok, OXTS speed > 2 m/s
+  objective_median_abs_pitch_error_deg: 0.2156
+  coverage: 0.980
+  tie_band: [g1_eroded_ts_c0.5_bnone, g1_mask_ts_c0.5_bnone, g1_eroded_ts_c0.5_b1.0,
+             g1_mask_ts_c0.5_b1.0, g1_mask_t_c0.5_bnone, g1_mask_t_c0.5_b1.0]
+  max_date_abs_bias_deg: 0.513  # 2011_09_29 (18 frames); other dates <= 0.10

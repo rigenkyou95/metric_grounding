@@ -136,3 +136,33 @@ the user's message accepts. Nothing had been run on a test drive.
 - **D-A13c:** the grid stride, offset, gaps and stored fields are fixed by the frozen config;
   a test-drive figure or ablation that needs dense flow is computed on demand from the frozen
   config (the stage is bitwise deterministic, T7) and labelled as such.
+
+## 2026-12-09: D-A14 flow-plane measurement constants (T8; selected on development drives)
+
+Status: **fixed by the selection rule declared before the development runs; recorded before
+any T8 run on a test drive; for the user's review.** The coordinator's T8 brief (2026-12-09)
+requires the road selection, the consistency gates and the frame gap to be chosen on
+development drives only and written here before test results are seen. This entry is that
+record; it is not a choice made by the user.
+
+- **D-A14a (rule):** `configs/experiments/e_a2_e_a3_flow_plane.yaml` v1 (SHA256
+  `63973c3c…fdc6`), written before any T8 development result: grid gap {1, 2, 3, 5} ×
+  road selection {mask_t, mask_ts, eroded_ts (5 px)} × cycle gate {none, 2, 1, 0.5 px} ×
+  SEA-RAFT uncertainty gate {none, log b ≤ 1}; eligible if coverage ≥ 0.95 of the development
+  frames t ≥ 5 with O2 ok and OXTS speed > 2 m/s; smallest pooled median |pitch error| against
+  O2; ties within 0.01° broken by the largest per-date |bias|, then coverage, then grid order.
+- **D-A14b (result):** grid run `outputs/20261209-095015_flow_plane_grid_dev` (7 development
+  drives, 12,695 pairs × 24 configurations per gap; GT guard clean), evaluation
+  `outputs/20261209-115230_e_a2_select_dev`: 27 of 96 candidates eligible (all of gap 1, three
+  of gap 2); chosen **gap 1, eroded_ts (5 px), cycle ≤ 0.5 px, no uncertainty gate**
+  (objective 0.216°, coverage 0.980; the tie band held six gap-1 configurations with the
+  0.5 px cycle gate). Larger gaps were worse on every road selection and gate (gap 2 best
+  0.29°, gap 5 best 0.36° at coverage ≤ 0.65).
+- **D-A14c (frozen config):** `configs/methods/flow_plane_v1.yaml`, SHA256
+  `110750f2a1e3e44b2bf8face5322c90d2d29d19c982e02cb70a1aa3c45f0003a`. Every T8 test run (E-A2,
+  E-A3, the KITTI-fine-tuned secondary row) uses this file unchanged; a change creates
+  `flow_plane_v2.yaml`, and all versions run on test drives are reported.
+- **Development caveat (reported, not used to change anything):** on the development frames
+  the chosen configuration has a per-date pitch bias of +0.51° on 09_29 (18 frames of one
+  drive), while the other four dates are within ±0.10°. HA2's per-date rule (≤ 0.2°) may
+  therefore fail on test.
