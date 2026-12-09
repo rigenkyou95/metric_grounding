@@ -1,7 +1,8 @@
 # T7 results: SEA-RAFT integration and flow stage
 
-Status: **preliminary (dirty tree on base c3378bc); official full runs not yet made.** They
-are made once, on the clean commit, after the user's "提交" (Section 5).
+Status: **official record = clean runs at commit 20f9fab** (Section 5; record file
+`outputs/t7_clean_20f9fab.log`). T7 acceptance passed. Section 3 describes the preliminary
+dirty-tree runs (base c3378bc) made before the commit.
 Labels: [verified] = checked in a run listed here; [estimate] = computed from measured numbers,
 not yet observed; [plan] = not run.
 
@@ -85,9 +86,9 @@ fraction of grid points with residual < 1 px 0.93 / 0.86 / 0.80 / 0.58.
 - Dev: 12,695 pairs, of which 3,186 dense → about **45 min**, **7.3 GB sparse + 23 GB dense**.
 - Total about **74 GB**; 424 GB free on E: before the runs.
 
-## 5. Official runs [plan]
+## 5. Official runs on the clean commit 20f9fab [verified]
 
-After "提交", on the clean commit, in `mg-fm`, one after another:
+Run in `mg-fm`, one after another (every manifest: git `20f9fab`, `dirty: false`):
 
 ```
 python scripts/run_flow.py --split dev  --name clean_flow_dev
@@ -99,6 +100,21 @@ python scripts/compare_flow_runs.py --run outputs/<..._clean_flow_determinism_te
 Acceptance (fixed before the runs): both full runs completed with every drive's frame list equal
 to the frozen TSV, the GT guard records no blocked access and no evaluation import, and the
 determinism re-run (1,036 pairs, all 28 test drives) is byte-identical to the official test run.
+| Run | Pairs | Dense | Written | Wall | Notes |
+|---|---|---|---|---|---|
+| `outputs/20261208-221505_clean_flow_dev` | 12,695 (7 drives, 3,193 frames) | 3,186 | 30,855,392,952 B | 2,512 s | pair list SHA256 `d3eea75b…`; GT guard: no blocked access, eval not imported; listed in `docs/blueprint_a_dev_log.md` |
+| `outputs/20261208-225659_clean_flow_test` | 75,268 (28 drives, 18,894 frames) | 0 | 43,709,406,002 B | 14,420 s | pair list SHA256 `5df7efe3…`; GT guard: no blocked access, eval not imported |
+| `outputs/20261209-025720_clean_flow_determinism_test` | 1,036 (all 28 test drives, t < 12) | 0 | 603,809,656 B | 201 s | new process |
+| `outputs/20261209-030042_clean_compare_flow_determinism_test` | 1,036 | — | — | — | **passed: 1,036 / 1,036 pairs byte-identical** to the official test run |
+
+Acceptance (fixed before the runs) [verified]: all runs completed; every drive's frame list
+equals the frozen TSV (checked before the GPU stage); the GT guard records no blocked access
+and no evaluation import; the determinism re-run is byte-identical.
+
+Cost [verified]: 197 / 192 ms per pair (dev / test, last drive), median 84–86 ms per flow
+field; peak GPU memory allocated 0.60 GB (reserved 0.83 GB). Measured size 74.6 GB in total
+(estimate in Section 4: 74 GB); about 324 GB free on E: afterwards.
+
 The secondary (KITTI-fine-tuned) checkpoint is run in T8 for the gap chosen there
 (`run_flow.py --secondary --gaps <g> --no-dense`), so that its row uses the same pairs as the
 main method.
