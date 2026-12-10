@@ -203,3 +203,19 @@ worse; M3's best smoothing is α = 1 (none). M5 improves pitch / roll (median |e
   training-free check of road-plane scale correction for metric foundation models is run on
   the **development** drives (not the Eigen-test drives, which are test data under D-A1), with
   its rule and go / no-go criterion fixed in a config reviewed by the user before the run.
+
+## 2026-12-10: D-A17 Blueprint A wrap-up decisions (user, chat discussion; recorded 2026-12-11)
+
+The user's supplementary notes to the Blueprint A wrap-up are recorded in `docs/glossary.md`
+(terms D-A16b, G1–G3, 2611.17903, E2-0 to E2-3, E3, "小论文 B 线").
+
+- **D-A17a:** G2 (test-time scale correction from extrinsics) is no longer pursued as the main
+  contribution for a top-venue paper.
+- **D-A17b:** the IV/ITSC short paper on M5's pitch / roll estimation ("小论文 B 线") is set
+  aside for now.
+- **D-A17c:** Blueprint A code is not moved; it is frozen in place (CLAUDE.md note, proposed as
+  a diff for the user's approval), and new code does not import it.
+- **D-A17d:** the final Blueprint A state is tagged `blueprint-a-final` (annotated, at 8ee2917).
+- Next-stage items E2-0 (reproduce arXiv 2611.20518 Table F.2 on KITTI with its protocol, a
+  hard prerequisite), E2-1 to E2-3 and E3 (multi-dataset failure map, decision mid-February)
+  are defined in the glossary; they are plans, not decisions on results.
