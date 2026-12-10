@@ -699,7 +699,8 @@ def main() -> int:
             seq_dir = Path(meas_cfg["seq_inputs_run"])
             gt_dir = (REPO / cfg["inputs"]["gt_cache_run"]).resolve()
             tiny = math.radians(1e-6)
-            exact_cfg = M5Config(height=H, q=tuple(1e6 * q for q in config_m.q),
+            q_mult = float(cfg["oracle_sanity"].get("exact_q_multiplier", 1e6))  # v1: 1e6
+            exact_cfg = M5Config(height=H, q=tuple(q_mult * q for q in config_m.q),
                                  road_noise=config_m.road_noise, flow_noise=(tiny, tiny),
                                  kappa_f=0.0, flow_gaps=(1,), temporal=False,
                                  s_logH=config_m.s_logH, p_gate=config_m.p_gate,

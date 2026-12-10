@@ -14,7 +14,7 @@
 # Notation (D-A10): state x_t = (l_t, phi_t, psi_t), l = log gamma (DA V2 scale, depth =
 # gamma * D_rel, D_rel = 1 / clip(raw, 1e-6)), phi = pitch, psi = roll (radians in code).
 
-version: 1
+version: 2
 
 inputs:
   dev:
@@ -154,8 +154,13 @@ selection_rule:
     docs/decisions.md, docs/blueprint_a_m5_preregistration.md; all before any test run"
 
 oracle_sanity:         # plan 6.3; dev only; labelled oracle_*; run after the selection
+  # v2 (2026-12-11, after the v1 result; check design only, no method constant): the v1 limit
+  # 1e6 * q left a residual prior weight of order 1e-6 (v1: max relative error 1.02e-6 on 1 of
+  # 3,176 frames). The residual scales as 1 / multiplier, so v2 uses 1e8 (100x margin for the
+  # 1e-6 tolerance). Tolerance, frames and the approximate check are unchanged.
+  exact_q_multiplier: 1.0e8
   oracle_m5_o2_exact: "flow measurement replaced by (phi_O2, psi_O2) with std 1e-6 deg, H = H_O2
-    per frame, process noise 1e6 * q (per-frame limit), temporal coupling off, only O2-ok
+    per frame, process noise exact_q_multiplier * q (per-frame limit; v1: 1e6), temporal coupling off, only O2-ok
     frames: gamma must equal the closed-form generalized least squares of the road term with
     the O2 normal, gamma = H_O2 (n^T R^-1 c) / (n^T R^-1 n), R = R_road of the frame, n = n_O2,
     on every such frame to 1e-6 relative (pipeline exactness)"
