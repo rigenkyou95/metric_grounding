@@ -249,6 +249,14 @@ baseline in new work:
 - Storage (D-A7): DA V2 raw output in float32; flow as sparse correspondences; all in
   `outputs/` on E:; every GPU stage checks free disk space before it starts.
 
+### Blueprint A freeze (D-A17c, 2026-12-10)
+- Blueprint A is closed; final state tagged `blueprint-a-final`. Re-plan:
+  `docs/replanning_blueprint_a.md`; terms: `docs/glossary.md`.
+- Blueprint A files are frozen in place (not moved, not edited): `selfcal/`, `flow/`,
+  `analysis/`, the stage-A modules of `geometry/` and `data/`, and the stage-A entry points.
+  New code may import them read-only; a needed change goes into a new file with its own test.
+- The `mg-repro` environment is locked (`env/mg-repro.lock`) and is not modified.
+
 ### Historical E1 definitions (kept for reference)
 
 #### Phase 0 — rebuild and reproduce

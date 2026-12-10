@@ -94,4 +94,4 @@ Oracle sanity (declared in the config):
 
 - None for T9. The exact check v2 is done (Section 3); the approximate check still fails
   (exact-limit AbsRel 0.1279 with multiplier 1e8, filtered 0.1348, +5.4 %).
-- Metric-FM road-scale check (D-A16b, `configs/experiments/fm_road_scale_check.yaml`).
+- The metric-FM road-scale check (D-A16b) is reported in `docs/fm_road_scale_check_results.md`.
