@@ -1,9 +1,10 @@
 # T8 results: flow-plane estimator M4, E-A2 and E-A3
 
-Status: **preliminary** (dirty working tree, base 81e64b3). Every number below comes from the
-runs in Section 1. The official record will be a clean re-run on a commit, after the user's
-review. The KITTI-fine-tuned secondary row and the descriptive gap sweep on test are still
-pending (Section 6).
+Status: **official record**. All runs were re-run on clean commit 179de3d (manifests:
+dirty = false) and are listed in Section 1. The preliminary runs on the dirty tree (base
+81e64b3) gave identical numbers. The only differences are the timing columns (`ms`, `m4_ms`,
+`e3_ms`) and the input run paths and manifest hashes in `config.yaml`; every other output file
+is byte-identical.
 Labels: [verified] = checked in a run listed here; [declared] = fixed in the config before the
 run; [descriptive] = no hypothesis attached; [inferred] = reading of the numbers, not tested.
 
@@ -30,16 +31,33 @@ Code:
   gate and static depths, the capped Huber fit, the selection rule and the D6 rule. Full suite
   (mg-repro): 303 passed, 11 skipped.
 
-Runs (all completed; GT guard: no blocked open, evaluation code not imported):
+Official runs (clean commit 179de3d; all completed; GT guard: no blocked open, evaluation
+code not imported in any method stage):
 
 | Split | Stage | Run |
 |---|---|---|
-| dev | grid, 96 candidates (12,695 pairs × 24 per gap) | `outputs/20261209-095015_flow_plane_grid_dev` |
-| dev | selection | `outputs/20261209-115230_e_a2_select_dev` |
-| dev | frozen M4 + E-A3 rows | `outputs/20261209-115337_flow_plane_dev` |
-| dev | E-A2 / E-A3 evaluation | `outputs/20261209-120234_e_a2_e_a3_eval_dev` |
-| test | frozen M4 + E-A3 rows, run once | `outputs/20261209-121745_flow_plane_test` |
-| test | E-A2 / E-A3 evaluation | `outputs/20261209-130058_e_a2_e_a3_eval_test` |
+| dev | grid, 96 candidates (12,695 pairs × 24 per gap) | `outputs/20261209-152112_clean_flow_plane_grid_dev` |
+| dev | selection | `outputs/20261209-171445_clean_e_a2_select_dev` |
+| dev | frozen M4 + E-A3 rows | `outputs/20261209-171517_clean_flow_plane_dev` |
+| dev | E-A2 / E-A3 evaluation | `outputs/20261209-172300_clean_e_a2_e_a3_eval_dev` |
+| test | frozen M4 + E-A3 rows | `outputs/20261209-173514_clean_flow_plane_test` |
+| test | E-A2 / E-A3 evaluation | `outputs/20261209-181155_clean_e_a2_e_a3_eval_test` |
+| test | secondary flow, KITTI-fine-tuned SEA-RAFT, gap 1 (D-A2) | `outputs/20261209-141923_clean_flow_secondary_kitti_test_g1` |
+| test | M4 on the secondary flow + E-A2 | `outputs/20261209-191214_clean_flow_plane_secondary_test`, `outputs/20261209-192231_clean_e_a2_eval_secondary_test` |
+| test | gap sweep, gap 2 (descriptive) | `outputs/20261209-192352_clean_flow_plane_gap2_test`, `outputs/20261209-193200_clean_e_a2_eval_gap2_test` |
+| test | gap sweep, gap 3 (descriptive) | `outputs/20261209-193228_clean_flow_plane_gap3_test`, `outputs/20261209-193922_clean_e_a2_eval_gap3_test` |
+| test | gap sweep, gap 5 (descriptive) | `outputs/20261209-193954_clean_flow_plane_gap5_test`, `outputs/20261209-194452_clean_e_a2_eval_gap5_test` |
+
+Driver script and log: `outputs/t8_clean_179de3d.sh`, `outputs/t8_clean_179de3d.log`.
+
+Preliminary runs on the dirty tree (same numbers, kept for traceability):
+- grid: `outputs/20261209-095015_flow_plane_grid_dev`;
+- selection: `outputs/20261209-115230_e_a2_select_dev`;
+- dev: `outputs/20261209-115337_flow_plane_dev` and `outputs/20261209-120234_e_a2_e_a3_eval_dev`;
+- test: `outputs/20261209-121745_flow_plane_test` and `outputs/20261209-130058_e_a2_e_a3_eval_test`.
+
+The test drives were run once per frozen configuration. The preliminary and the clean run are
+the same configuration. The clean run repeats it for the record; it does not add a configuration.
 
 All development runs are listed in `docs/blueprint_a_dev_log.md`, smoke runs included.
 
@@ -191,18 +209,74 @@ Measured on CPU, numpy with one BLAS thread per process:
 - Test method stage: 2,587 s wall with 10 processes.
 - Evaluation with the O3 affine fits: about 1 h.
 
-## 6. Pending
+## 6. Secondary row: KITTI-fine-tuned SEA-RAFT (D-A2) [verified]
 
-- **KITTI-fine-tuned SEA-RAFT secondary row (D-A2)**: `run_flow.py --split test --secondary
-  --gaps 1 --no-dense`. Two attempts failed with CUDA out of memory, at about 2,000 and 8,000
-  of 18,866 pairs. Both ran in parallel with CPU stages that held 8.7 GB of the 15.8 GB system
-  RAM. [hypothesis: system memory pressure under WDDM, not the GPU itself, which used 1–3 GB of
-  12 GB.] The failed run directories `outputs/20261209-115337_flow_secondary_kitti_test_g1` and
-  `outputs/20261209-120848_flow_secondary_kitti_test_g1` and their logs
-  (`outputs/t8_flow_secondary_test_attempt{1,2}_oom.log`) are kept. A third attempt runs
-  alone. Then: M4 on it (`run_flow_plane.py --flow-run … --no-e-a3`) and E-A2.
-- **Descriptive gap sweep on test** (gaps 2, 3, 5 with the frozen gates,
-  `--gap-override`, M4 only). It answers the plan's "report against frame gap". It is labelled
-  descriptive and cannot change the frozen gap.
-- **Official record**: clean re-run of every run of Section 1 on a commit, after the user's
-  review.
+Flow from the KITTI-fine-tuned checkpoint `Tartan-C-T-TSKH-kitti432x960-M` (SHA256
+`9a2d2a9b…de5a`), test drives, gap 1. M4 runs with the frozen configuration unchanged. This
+row is reported once. It is **not** the RGB-only, KITTI-free main method: the flow network saw
+KITTI in training.
+
+| | Main (`Tartan-C-T-M`, not KITTI) | Secondary (KITTI-fine-tuned) |
+|---|---|---|
+| valid / stratum frames | 16,254 / 16,762 | 16,329 / 16,762 |
+| coverage | 0.970 | 0.974 |
+| median \|pitch error\| | 0.313° (CI 0.267–0.351) | **0.235°** (CI 0.206–0.262) |
+| median signed error | +0.128° | +0.116° |
+| 90th percentile \|pitch error\| | 1.35° | 0.83° |
+| median \|roll error\| | 0.58° | 0.46° |
+| largest \|per-date bias\| | 0.689° (09_29) | 0.310° (09_29) |
+| median \|T/H\|·1.65 / OXTS distance | 0.978 | 0.993 |
+| Eigen-697 median \|pitch error\| | 0.272° | 0.213° |
+| HA2 rule | fails both parts | median part holds, date part fails |
+
+Per date, secondary: 09_26 +0.141°, 09_28 +0.031°, 09_29 +0.310°, 09_30 +0.127°,
+10_03 +0.046°.
+
+By speed, secondary: 2–5 m/s 0.49°, 5–10 m/s 0.23°, 10–20 m/s 0.18°.
+
+[inferred] The KITTI-trained flow lowers the error at every speed and halves the 09_29 bias.
+So part of the main row's error comes from flow quality on KITTI roads, not from the
+homography model. The positive 09_29 bias remains with both flows, which points to a
+scene or calibration effect for that date.
+
+## 7. Frame-gap sweep on test [descriptive]
+
+Frozen gates; only the gap changes (`--gap-override`, recorded in each run's `config.yaml`).
+M4 and E-A2 only. This answers the plan's "report against frame gap". It cannot change the
+frozen gap 1, which was chosen on development drives (D-A14).
+
+| Gap | Valid / stratum | Coverage | Median \|pitch error\| (CI) | Signed | Largest date bias | 5–10 m/s | 10–20 m/s |
+|---|---|---|---|---|---|---|---|
+| 1 (frozen) | 16,254 / 16,762 | 0.970 | 0.313° (0.267–0.351) | +0.128° | 0.689° | 0.32° | 0.22° |
+| 2 | 15,902 / 16,742 | 0.950 | 0.305° (0.275–0.336) | +0.119° | 0.357° | 0.28° | 0.27° |
+| 3 | 14,510 / 16,722 | 0.868 | 0.343° (0.306–0.383) | +0.166° | 0.228° | 0.30° | 0.35° |
+| 5 | 9,383 / 16,681 | 0.562 | 0.454° (0.401–0.494) | +0.279° | 0.954° | 0.42° | 0.50° |
+
+[inferred]
+- Gap 2 is about as accurate as gap 1 on test (0.305° against 0.313°). It is better at
+  5–10 m/s and worse at 10–20 m/s, and it lowers the 09_29 bias (0.36° against 0.69°).
+- On dev, gap 2 lost on coverage (0.84–0.87 with the gates that gave its best error) and
+  error. With the frozen gates, its test coverage is 0.95.
+- Longer gaps lose coverage quickly. Above 10 m/s they also lose accuracy, as the flow
+  between frames far apart breaks down.
+- A speed-dependent gap, or using both gaps 1 and 2 in M5, is a possible later variant. It
+  would have to be chosen on development drives.
+
+## 8. Run notes
+
+Two attempts at the secondary flow failed with CUDA out of memory, at about 2,000 and 8,000 of
+18,866 pairs:
+- `outputs/20261209-115337_flow_secondary_kitti_test_g1`, log
+  `outputs/t8_flow_secondary_test_attempt1_oom.log`;
+- `outputs/20261209-120848_flow_secondary_kitti_test_g1`, log
+  `outputs/t8_flow_secondary_test_attempt2_oom.log`.
+
+Both ran in parallel with CPU stages that held 8.7 GB of the 15.8 GB system RAM.
+[hypothesis: system memory pressure under WDDM, not the GPU itself, which used 1–3 GB of
+12 GB.] The clean run, made without parallel CPU work, completed all pairs.
+
+A third attempt on the dirty tree was stopped by hand once the commit was made:
+`outputs/20261209-140332_flow_secondary_kitti_test_g1`, log
+`outputs/t8_flow_secondary_test_attempt3_stopped_dirty.log`.
+
+No result is taken from these three directories.
