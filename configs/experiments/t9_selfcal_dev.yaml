@@ -1,0 +1,173 @@
+# T9: the Blueprint A filter M5 (docs/blueprint_a_plan.md v2 Sections 3 and 6; work item T9),
+# its naive temporal baseline M3, and their development tuning.
+#
+# Written on 2026-12-10 BEFORE any T9 run on development or test drives (before the scale
+# curves, the measurement stage and any filter run). Development runs may only:
+#   (1) compute the noise constants by the identification formulas below (dev only),
+#   (2) select the M5 and M3 constants from the grids below by the selection rules below.
+# The selected constants go to configs/methods/selfcal_v1.yaml and configs/methods/m3_v1.yaml
+# (status frozen), to docs/decisions.md and to the pre-registration document, before the first
+# M5 or M3 run on a test drive (CLAUDE.md 6.1). Every other constant is fixed here and not tuned.
+# A change of this file after the first development result creates version 2, and both are
+# reported in docs/blueprint_a_dev_log.md.
+#
+# Notation (D-A10): state x_t = (l_t, phi_t, psi_t), l = log gamma (DA V2 scale, depth =
+# gamma * D_rel, D_rel = 1 / clip(raw, 1e-6)), phi = pitch, psi = roll (radians in code).
+
+version: 1
+
+inputs:
+  dev:
+    seq_inputs_run: "outputs/20261208-212106_clean_seq_inputs_dev"   # T6 official (masks, DA V2 raw)
+    flow_run: "outputs/20261208-221505_clean_flow_dev"               # T7 official, primary weights
+    o2_run: "outputs/20261208-173747_clean_oracle_plane_dev"         # T3 official (evaluation only)
+    m4_reference_run: "outputs/20261209-171517_clean_flow_plane_dev" # T8 official frozen M4 (equality check)
+  test:
+    seq_inputs_run: "outputs/20261208-202305_clean_seq_inputs_test"
+    flow_run: "outputs/20261208-225659_clean_flow_test"
+    o2_run: "outputs/20261208-172458_clean_oracle_plane_test"
+    m4_reference_run: "outputs/20261209-173514_clean_flow_plane_test"
+  gt_cache_run: "outputs/20261208-171014_clean_gt_cache"             # monodepth2 + legacy_v1 maps
+
+camera_prior:
+  H_m: 1.65              # fixed prior of every RGB-only method (P2: H is not observable)
+  raw_clip_min: 1.0e-6   # D_rel = 1 / clip(raw, 1e-6), as M0 / M2
+
+# --------------------------------------------------------------------------- measurement stage
+# scripts/run_selfcal_measurements.py (method stage, GT guard). Per frame t of a drive:
+measurements:
+  road:                  # spatial road term (P3), identical to M2 of E-A1 / T8
+    pixels: "every road-mask pixel of frame t (stride 1), raw finite and > 0"
+    min_pixels: 2000     # E-A0 value, as M2
+    fit: "geometry/depth_plane_fit.fit_raw_plane: c = (c_x, c_y, c_0) and its Huber sandwich
+      covariance cov_c (independent-pixel assumption)"
+    valid: "fit exists and c_y > 0 (decompose_b0 valid)"
+  flow_plane:            # M4 (P4), frozen gates of configs/methods/flow_plane_v1.yaml
+    method_config: configs/methods/flow_plane_v1.yaml
+    gaps: [1, 2]         # gap 1 = frozen M4; gap 2 = same gates, pair (t-2, t), for the dev option
+    outputs: "valid, pitch, roll, first-order std of pitch and roll, t = T/H, R"
+    check: "gap-1 pitch / roll / validity equal to the T8 frozen run (m4_reference_run), exactly"
+  temporal_coupling:     # P8, pair (t-1, t), gap-1 flow and the gap-1 M4 motion of frame t
+    points: "every stored grid point of frame t whose match stays in frame t-1, with
+      |cycle| <= 0.5 px (the frozen M4 cycle gate) and distance to the epipolar line of the M4
+      motion <= 1.0 px (E-A3 static-point gate); road and non-road alike; raw_t at the grid
+      pixel, raw_{t-1} bilinear at the match; both finite and > 0"
+    model: "X_s = R X_t + T, T = t H: gamma_s / raw_s = gamma_t m / raw_t + H t_z with
+      m = (R r_t)_z, so per point delta_i = log(raw_t / m) + log(1 / raw_s - H t_z / gamma_s)
+      estimates l_t - l_s (points with a non-positive argument are dropped)"
+    table: "the median and the MAD of delta_i, tabulated over log gamma_s on a grid of 33 points
+      from log(10) to log(200) (gamma_s enters only through the H t_z term); the filter reads
+      the table at its own estimate of l_s (linear interpolation) and uses the slope of the
+      median for the Jacobian"
+    min_points: 200
+    valid: "gap-1 M4 valid and >= min_points points"
+
+# --------------------------------------------------------------------------- filter M5
+m5:
+  state: "x = (l, phi, psi); H fixed at camera_prior.H_m"
+  process: "random walk, Q = diag(q_l, q_phi, q_psi) * dt (dt = image_02 timestamp difference, s)"
+  init: "at the first frame with a valid road measurement: x0 = decompose_b0(c, H) (l = log a),
+    P0 = J (R_road) J^T with J = d(l, phi, psi)/dc; no output before that frame"
+  measurement_models:
+    road: "z = c (3); h(x) = exp(l) n(phi, psi) / H; R = G diag(s_l^2, s_phi_r^2, s_psi_r^2) G^T
+      + cov_c, G = dh/dx at x = decompose_b0(c) (fixed per frame; model error expressed in the
+      state space, plus the formal fit covariance)"
+    flow: "z = (phi_M4, psi_M4) of every enabled gap; h(x) = (phi, psi);
+      R = diag(s_phi_f^2, s_psi_f^2) + kappa_f^2 diag(std_phi_M4^2, std_psi_M4^2)"
+    temporal: "z = median delta at the filter's l_{t-1} estimate; h = l_t - l_{t-1} - slope *
+      (l_{t-1} - l_{t-1, estimate}); stochastic cloning of l_{t-1}; R = s_delta^2"
+  update: "one joint iterated EKF update per frame over the accepted blocks (Gauss-Newton on
+    the MAP cost ||x - x_prior||^2_P + sum_b rho(||z_b - h_b(x)||_R_b), at most 10
+    iterations, stop when max |step| < 1e-10); robust weights per block by IRLS of a Huber
+    loss rho on the Mahalanobis norm u_b of the block residual z_b - h_b(x_i) with respect to
+    R_b, threshold k_d = sqrt(chi2_d(0.95)), weight min(1, k_d / u_b), applied by dividing
+    R_b by the weight, recomputed at every iteration; posterior P = (I - K J) P_prior at the
+    last iterate and weights"
+  gate: "a block whose prior innovation z_b - h_b(x_prior) has a Mahalanobis distance squared
+    (S_b = J_b P_prior J_b^T + R_b, unweighted) above chi2_d(0.9999) is rejected for that
+    frame; a frame without accepted blocks is predict-only"
+  temporal_first_frame: "no temporal block at the initialization frame (no clone yet)"
+  output: "gamma_t = exp(l_t), phi_t, psi_t, P_t; std of l reported both from P (filter) and
+    with the H prior added: var_l_total = P_ll + s_logH^2 (H enters gamma 1:1, P2)"
+  causal: "frame t uses inputs of frames <= t only (a test changes frames > t and checks the
+    output at t is bitwise unchanged)"
+
+# --------------------------------------------------------------------------- M3 (naive baseline)
+m3:
+  input: "M2 per frame (decompose_b0 of the road fit: l, phi, psi); frames without a valid M2
+    hold the last output; no output before the first valid M2"
+  variants:
+    ema: "x_t = x_{t-1} + alpha (z_t - x_{t-1}) on (l, phi, psi)"
+    running_median: "median of the last w valid M2 values of each component (causal)"
+
+# --------------------------------------------------------------------------- development tuning
+identification:
+  # Noise constants from development drives (evaluation-side data, dev only). Robust std
+  # = 1.4826 * MAD. "Drive-demeaned" = minus the drive's median. Oracles: l_O = log of the
+  # per-frame all-pixel oracle scale (median gt / D_rel over the standard_eigen pixels,
+  # decision D5) from the scale-curve run; O2 = per-frame LiDAR road plane (T3).
+  frames: "dev frames with O2 status ok and a finite l_O"
+  s_l: "robust std of drive-demeaned (l_M2 - l_O)"
+  s_phi_r: "robust std of drive-demeaned (phi_M2 - phi_O2)"
+  s_psi_r: "robust std of drive-demeaned (psi_M2 - psi_O2)"
+  s_phi_f: "robust std of drive-demeaned (phi_M4 - phi_O2), gap 1, valid M4 frames"
+  s_psi_f: "robust std of drive-demeaned (psi_M4 - psi_O2), gap 1, valid M4 frames"
+  s_delta: "robust std of (delta at l_{t-1} = l_O,t-1) - (l_O,t - l_O,t-1), valid P8 frames"
+  q_l: "(robust std of l_O,t - l_O,t-1)^2 / median dt, consecutive evaluated frames"
+  q_phi: "(robust std of phi_O2,t - phi_O2,t-1)^2 / median dt"
+  q_psi: "(robust std of psi_O2,t - psi_O2,t-1)^2 / median dt"
+  s_logH: "root mean square over the dev drives of log(median_drive H_O2 / 1.65)"
+  note: "the oracle differences contain oracle noise, so q_* are upper bounds of the true
+    process variation; the grid multipliers below span two decades around them"
+
+m5_grid:               # M5 candidates, all combinations (144)
+  flow_gaps: [[1], [1, 2]]          # D-A14 open question: gap 1 alone or gaps 1 and 2
+  temporal_coupling: [false, true]  # P8 on / off
+  q_mult: [0.01, 0.1, 1.0]          # multiplies q_l, q_phi, q_psi
+  r_mult: [0.3, 1.0, 3.0]           # multiplies s_l^2, s_phi_r^2, s_psi_r^2, s_phi_f^2, s_psi_f^2, s_delta^2
+  kappa_f: [0.0, 1.0, 3.0, 10.0]    # weight of the M4 first-order covariance
+
+m3_grid:
+  ema_alpha: [0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0]   # 1.0 = M2 itself
+  running_median_w: [3, 5, 9, 15, 25]
+
+selection_rule:
+  frames: "evaluated dev frames (Velodyne scan, >= 50 standard_eigen pixels) where every
+    candidate of the grid being selected has an output"
+  depth_metric: "AbsRel of gamma_t * D_rel on all standard_eigen pixels (monodepth2 GT, Garg
+    crop, 1 < gt < 80, clip [1, 80]), read from the scale curves at u = l_t - log(center)
+    (linear interpolation; u outside the curve range is clamped to the end point and counted);
+    mean over the frames"
+  m5:
+    eligible: "2-sigma coverage (|error| <= 2 * std) on the dev frames of l against l_O (std
+      with the H prior, var_l_total) and of phi against O2 (O2 ok frames) both in [0.85, 0.99]"
+    objective: "smallest mean AbsRel among eligible candidates"
+    tie_break: "candidates within 0.0005 of the smallest mean AbsRel: smaller median |l_t -
+      l_{t-1}| (jitter); then grid order (flow_gaps, temporal_coupling, q_mult, r_mult,
+      kappa_f as listed)"
+    fallback: "if no candidate is eligible, the coverage condition is dropped and this is
+      reported as a failure of the calibration on development data"
+  m3:
+    objective: "smallest mean AbsRel over both variants and all grid values"
+    tie_break: "within 0.0005: smaller jitter; then EMA before running median, grid order"
+  output: "configs/methods/selfcal_v1.yaml and configs/methods/m3_v1.yaml (status frozen),
+    docs/decisions.md, docs/blueprint_a_m5_preregistration.md; all before any test run"
+
+oracle_sanity:         # plan 6.3; dev only; labelled oracle_*; run after the selection
+  oracle_m5_o2_exact: "flow measurement replaced by (phi_O2, psi_O2) with std 1e-6 deg, H = H_O2
+    per frame, process noise 1e6 * q (per-frame limit), temporal coupling off, only O2-ok
+    frames: gamma must equal the closed-form generalized least squares of the road term with
+    the O2 normal, gamma = H_O2 (n^T R^-1 c) / (n^T R^-1 n), R = R_road of the frame, n = n_O2,
+    on every such frame to 1e-6 relative (pipeline exactness)"
+  oracle_m5_o2: "same O2 measurements and H = H_O2 with the selected M5 constants: passes if its
+    mean all-pixel AbsRel is not worse than that of oracle_m5_o2_exact by more than 2 %
+    (relative) on the same frames, and its median |phi - phi_O2| <= 0.05 deg"
+  descriptive: "the T8 rows oracle_frame_plane_scale and the O2 P5 scale are reported beside it"
+
+scale_curves:          # scripts/make_scale_curves.py (evaluation side, dev only)
+  half_width: 0.7      # u = log gamma - log(center) in [-0.7, 0.7] (factor 2)
+  step: 0.001
+
+statistics:
+  bootstrap: {kind: cluster_over_drives, resamples: 10000, seed: 20261208, interval: percentile_95}
+  note: "on 7 development drives the intervals are descriptive only"

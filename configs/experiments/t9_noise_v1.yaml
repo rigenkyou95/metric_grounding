@@ -1,0 +1,21 @@
+# M5 noise constants identified on development drives (T9; config t9_selfcal_dev.yaml v1,
+# section identification). Copied unchanged from outputs/20261210-102711_selfcal_identify_dev/identified_noise.yaml
+# (SHA256 c5d3b93b07cf44868adeb4478ea2d4d2086fd67d3c86ecd92b15736ecf7cec11); identification.json there has the counts.
+# Inputs: measurement run outputs/20261210-100503_selfcal_meas_dev, scale curves
+# outputs/20261210-095854_scale_curves_dev, O2 outputs/20261208-173747_clean_oracle_plane_dev.
+source:
+  identification_run: E:\research\metric_grounding\outputs\20261210-102711_selfcal_identify_dev
+  meas_run: E:\research\metric_grounding\outputs\20261210-100503_selfcal_meas_dev
+  curves_run: E:\research\metric_grounding\outputs\20261210-095854_scale_curves_dev
+noise:
+  H_m: 1.65
+  s_l: 0.042810244222746756
+  s_phi_r: 0.005924990518375434
+  s_psi_r: 0.009320118393635973
+  s_phi_f: 0.005455434637175165
+  s_psi_f: 0.011378210454858755
+  s_delta: 0.010188199010812717
+  q_l: 0.007829264776686395
+  q_phi: 1.7030780585888226e-05
+  q_psi: 2.0163820572135753e-05
+  s_logH: 0.01567348219576731

@@ -166,3 +166,40 @@ record; it is not a choice made by the user.
   the chosen configuration has a per-date pitch bias of +0.51° on 09_29 (18 frames of one
   drive), while the other four dates are within ±0.10°. HA2's per-date rule (≤ 0.2°) may
   therefore fail on test.
+
+## 2026-12-10: D-A15 additional pre-registered criterion HA4c for M5 (T9)
+
+Context: HA4a's threshold (0.0646) is already met by the single-frame M2 (0.0574, T5), so it no
+longer tests what M5 adds. The coordinator proposed a criterion "M5 significantly better than
+M2 / M2-McC, otherwise stop Blueprint A"; the T9 thread put three options to the user (A: add
+HA4c, failure triggers a re-plan; B: add HA4c, failure stops Blueprint A; C: no new criterion).
+The user replied "a" (2026-12-10). Nothing had been run on a test drive with M5 or M3.
+
+- **D-A15a (HA4c):** on all evaluated frames of the 28 test drives, all standard_eigen pixels
+  (monodepth2 GT, Garg crop, 1 < gt < 80, clip [1, 80]), paired on identical pixels, the
+  cluster-bootstrap 95 % CI (over drives, 10,000 resamples, seed 20261208) of the mean
+  per-frame AbsRel difference M5 − M2 lies entirely below 0. The same comparison against
+  M2-McC is made on the Eigen-697 frames (where M2-McC exists, T5). Exact operational form in
+  `docs/blueprint_a_m5_preregistration.md`.
+- **D-A15b (consequence):** if HA4c fails, the depth-accuracy claim of Blueprint A is dropped
+  and a re-plan is written before any further work item (T11, second dataset); the user then
+  decides between a pivot (pitch / roll, temporal stability, uncertainty, or the metric-FM
+  route) and stopping. Blueprint A is not stopped automatically.
+
+## 2026-12-10: D-A16 M5 v1 stops at the development result; metric-FM road-scale check first (T9)
+
+Context (development drives only, runs listed in `docs/blueprint_a_dev_log.md`): every one of
+the 144 pre-declared M5 candidates is worse than single-frame M2 on all-pixel AbsRel (best
+0.1331 vs 0.1276); no candidate reaches 2σ coverage 0.85 (max 0.79); with O2 geometry the
+per-frame exact limit equals M2 (0.1279) and the selected temporal constants make it 5.4 %
+worse; M3's best smoothing is α = 1 (none). M5 improves pitch / roll (median |error| 0.16° /
+0.44° vs M2 0.28° / 0.66°). The user chose option 2 (2026-12-10, reply "2").
+
+- **D-A16a:** M5 v1 (DA V2 relative depth) is not frozen and not run on test drives now. If a
+  later method is pre-registered, M5 v1 (the candidate the T9 selection rule picked, with the
+  coverage fallback flagged) is pre-registered with it as an ablation row and run on the test
+  drives in the same single run. The T9 development result is reported as such.
+- **D-A16b:** before any second dataset or further Blueprint A work item, a descriptive,
+  training-free check of road-plane scale correction for metric foundation models is run on
+  the **development** drives (not the Eigen-test drives, which are test data under D-A1), with
+  its rule and go / no-go criterion fixed in a config reviewed by the user before the run.
