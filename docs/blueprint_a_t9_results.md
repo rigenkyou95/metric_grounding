@@ -68,11 +68,12 @@ All-pixel AbsRel (`standard_eigen`, read from the scale curves, as declared for 
   of the declared grid.
 
 Oracle sanity (declared in the config):
-- Exact limit: max relative error 1.02e-6 on 1 of 3,176 frames, tolerance 1e-6 → **fails as
-  declared**. An ad-hoc diagnostic without a run directory showed that the error scales with
-  the inverse of the process-noise multiplier (1e8 instead of 1e6: max 1.0e-8 on the two long
-  drives), so it is the finite limit chosen for the check, not a pipeline error [inferred; to
-  be re-run as a recorded check].
+- Exact limit v1 (multiplier 1e6): max relative error 1.02e-6 on 1 of 3,176 frames, tolerance
+  1e-6 → **fails as declared**. The residual scales as 1 / multiplier, so the check was revised
+  (config `t9_selfcal_dev.yaml` version 2, `exact_q_multiplier` 1e8; commit 6890ab9; check design
+  only). **Exact limit v2: max relative error 1.02e-8 on 3,176 frames → passes** [verified;
+  `outputs/20261211-003709_clean_selfcal_oracle_sanity_v2_dev`, clean commit 28dd955]. Both
+  versions are reported.
 - Approximate: with O2 pitch / roll / H, the per-frame limit gives 0.1279 (equal to M2) and the
   selected temporal constants give 0.1348 (+5.4 %, limit 2 %) → **fails**.
 
@@ -91,6 +92,6 @@ Oracle sanity (declared in the config):
 
 ## 5. Open items
 
-- Re-run the exact oracle check with a limit that is valid for the declared tolerance
-  (config v2, dev only).
+- None for T9. The exact check v2 is done (Section 3); the approximate check still fails
+  (exact-limit AbsRel 0.1279 with multiplier 1e8, filtered 0.1348, +5.4 %).
 - Metric-FM road-scale check (D-A16b, `configs/experiments/fm_road_scale_check.yaml`).
