@@ -1,0 +1,75 @@
+# Go / no-go check: training-free road-plane scale correction of metric foundation models
+# (decision D-A16b, docs/decisions.md). Approved by the user on 2026-12-10 before any run.
+# Descriptive check on DEVELOPMENT drives only; Eigen-test drives are test data (D-A1) and are
+# not read. All constants below are fixed before the first run and are not tuned.
+# 2026-12-10, before the first run: YAML syntax fixed (model list moved under models.list);
+# no value changed.
+version: 1
+status: fixed            # approved by the user 2026-12-10 ("同意上一个询问"); any change -> version 2
+
+purpose: >
+  Decide whether a metric depth foundation model (zero-shot w.r.t. real KITTI, E1 fm_training_data)
+  can be improved, without training and causally, by a road-plane metric scale with known camera
+  height H. If not, the metric-FM route of the re-plan is dropped before a second dataset.
+
+drives:                  # the 7 Blueprint A development drives (D-A1), all frames
+  frame_lists_from: "outputs/20261208-212106_clean_seq_inputs_dev"   # frames.txt per drive
+  frames: 3193           # expected count (check)
+
+models:                  # scripts/run_fm_inference.py (mg-fm env), weights hashed by the protocol
+  list:
+    - {model: unidepth_v2_vitl, intrinsics: none}    # best raw model on Eigen-697 (AbsRel 0.0881)
+    - {model: unidepth_v2_vitl, intrinsics: kitti}   # mostly constant bias on Eigen-697 (H1b 0.875)
+    - {model: depth_pro, intrinsics: kitti}          # largest frame-varying scale error (H1 0.457)
+    - {model: moge2_vitl, intrinsics: kitti}         # constant bias (H1b 0.851)
+  primary: "unidepth_v2_vitl/none"                 # the go / no-go decision is made on this row
+  storage: "float32 full-size depth, ~1.9 MB / frame, ~6 GB per model, outputs/ on E: (free-space check)"
+
+road_mask:               # method side: the T2 TwinLiteNet++ road masks already in the dev seq inputs
+  source: "outputs/20261208-212106_clean_seq_inputs_dev/<drive>/masks/<frame>.npz"
+  pixels: road_mask, stride 1, whole image
+
+correction:              # method stage, under GroundTruthGuard; K = P_rect_02, H = 1.65 m fixed
+  F0_raw: "the FM depth Z unchanged"
+  F1_frame_plane: >
+    road pixels back-projected with the FM's own metric depth, X = Z * K^-1 [u, v, 1];
+    LMedS plane exactly as M2-McC of E-A1 (geometry/plane_estimates.lmeds_plane: 1000 samples,
+    per-frame seed rng([0, crc32("<drive>/<frame>")]), Rousseeuw cutoff, PCA refit on inliers),
+    min 2000 road pixels; s_t = H / c_t; output s_t * Z. Frames without a valid plane: s = 1
+    (raw) until the first valid plane, afterwards the last valid s (hold).
+  F2_causal_median: >
+    s_t = median of log s over all valid F1 planes of frames <= t of the drive (expanding window,
+    no parameter), exponentiated; s = 1 before the first valid plane. Causality test as in T9.
+  not_included: "no temporal filter, no shift / affine term, no flow; those come only if GO"
+
+oracles:                 # evaluation side, labelled oracle_*, as E1-4 (median_ratio)
+  oracle_frame: "per-frame all-pixel median of gt / Z"
+  oracle_drive: "one median ratio per drive"
+
+evaluation:
+  protocol: standard_eigen        # monodepth2 GT from gt_cache_run, Garg crop, 1 < gt < 80, clip [1, 80]
+  gt_cache_run: "outputs/20261208-171014_clean_gt_cache"
+  frames: "dev frames with a Velodyne scan; identical frames and pixels for every row of one model"
+  metrics: [AbsRel, RMSE, delta1]   # per frame, then mean over frames
+  also: "fraction of F1 frames with a valid plane; median |pitch| and |roll| of the F1 planes;
+    E1 Eigen-697 raw numbers quoted beside, not recomputed"
+  statistics: {bootstrap: cluster_over_drives, resamples: 10000, seed: 20261208,
+               note: "7 drives: descriptive only"}
+  per_date: true
+
+decision:                # fixed before the run; applied as written
+  gain: "g = (AbsRel_F0 - AbsRel_Fk) / AbsRel_F0 on all pixels, k in {F1, F2}"
+  GO: >
+    for the primary row, max(g_F1, g_F2) >= 0.05 AND the better of F1 / F2 is better than raw
+    on at least 4 of the 5 recording dates. (E1 per-frame oracle headroom of this model on
+    Eigen-697 was 0.177; 0.05 is about 28 % of it.)
+  WEAK: >
+    primary row 0 < g < 0.05, or g >= 0.05 only on a non-primary model: reported, and the re-plan
+    discusses it, but the metric-FM route needs the user's decision.
+  NO_GO: "primary row g <= 0 for both F1 and F2"
+  note: >
+    A GO only means the route is worth a pre-registered method and a test run; it is not a result.
+    Because the dev drives were also used to tune M5 v1, this check reads no M5 output.
+
+cost_estimate: "GPU inference ~1.5-2.5 h for 4 models (UniDepth 601 frames took 87 s in E1; Depth Pro
+  is slower); CPU correction + exact evaluation ~1 h; GPU and CPU stages run one after the other."
