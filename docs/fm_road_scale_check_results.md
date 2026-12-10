@@ -1,6 +1,9 @@
 # Metric-FM road-scale check (D-A16b): results on the development drives
 
-Status: **preliminary** (dirty tree on base 88d2cef; nothing committed yet). Development drives
+Status: **official record**. Code committed as 60891a0; every run was re-run on clean commit
+60891a0 (manifests: dirty = false). The clean runs are byte-identical to the preliminary runs
+(including all 12,772 FM depth files) except the inference timing column `seconds`
+(`outputs/t9_clean_60891a0_compare.txt`). Development drives
 only (7 drives, 3,193 frames); no Eigen-test drive was read. Labels: [verified] = checked in a
 run listed here; [declared] = fixed in the config before the run; [inferred] = reading of the
 numbers, not tested.
@@ -20,15 +23,17 @@ run, with no value changed.
   `scripts/run_fm_road_scale_eval.py` (evaluation side; checks every FM depth file against the
   SHA256 recorded by the method run).
 
-| Stage | Run |
-|---|---|
-| FM inference, UniDepthV2 RGB-only | `outputs/20261210-105259_fm_unidepth_v2_vitl_none_dev` |
-| FM inference, UniDepthV2 + K | `outputs/20261210-110059_fm_unidepth_v2_vitl_kitti_dev` |
-| FM inference, Depth Pro + f | `outputs/20261210-110859_fm_depth_pro_kitti_dev` |
-| FM inference, MoGe-2 + fov | `outputs/20261210-113409_fm_moge2_vitl_kitti_dev` |
-| F1 / F2 (one per model) | `outputs/20261210-114305_…unidepth_none_dev`, `-124627_…unidepth_kitti_dev`, `-134633_…depth_pro_kitti_dev`, `-144609_…moge2_kitti_dev` (prefix `fm_road_scale_`) |
-| evaluation, primary row first | `outputs/20261210-124536_fm_road_scale_eval_primary_dev` |
-| evaluation, all four | `outputs/20261210-160733_fm_road_scale_eval_dev` |
+| Stage | Official run (clean 60891a0) | Preliminary run |
+|---|---|---|
+| FM inference, UniDepthV2 RGB-only | `outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev` | `20261210-105259_fm_unidepth_v2_vitl_none_dev` |
+| FM inference, UniDepthV2 + K | `outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev` | `20261210-110059_…` |
+| FM inference, Depth Pro + f | `outputs/20261210-173203_clean_fm_depth_pro_kitti_dev` | `20261210-110859_…` |
+| FM inference, MoGe-2 + fov | `outputs/20261210-175748_clean_fm_moge2_vitl_kitti_dev` | `20261210-113409_…` |
+| F1 / F2, UniDepthV2 RGB-only | `outputs/20261210-180647_clean_fm_road_scale_unidepth_v2_vitl_none_dev` | `20261210-114305_…` |
+| F1 / F2, UniDepthV2 + K | `outputs/20261210-190835_clean_fm_road_scale_unidepth_v2_vitl_kitti_dev` | `20261210-124627_…` |
+| F1 / F2, Depth Pro | `outputs/20261210-200923_clean_fm_road_scale_depth_pro_kitti_dev` | `20261210-134633_…` |
+| F1 / F2, MoGe-2 | `outputs/20261210-210958_clean_fm_road_scale_moge2_vitl_kitti_dev` | `20261210-144609_…` |
+| evaluation, all four | `outputs/20261210-220758_clean_fm_road_scale_eval_dev` | `20261210-160733_…` (primary only: `20261210-124536_…`) |
 
 GT guard: no blocked access and no evaluation import in any inference or method run. F1 found a
 valid plane on 3,192 of 3,193 frames for every model.

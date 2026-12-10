@@ -1,7 +1,10 @@
 # T9 results: M5 self-calibration filter on the development drives
 
-Status: **preliminary** (dirty tree on base 88d2cef; nothing committed yet). No test drive was
-run with M5 or M3 (decision D-A16a). Labels: [verified] = checked in a run listed here;
+Status: **official record** (development drives only). Code committed as eab777a; every run was
+re-run on clean commit 60891a0 (manifests: dirty = false; driver `outputs/t9_clean_60891a0.sh`
+and its resume script). The clean runs are byte-identical to the preliminary runs of the dirty
+tree except timing columns (`*_ms`) and input-run paths (`outputs/t9_clean_60891a0_compare.txt`).
+No test drive was run with M5 or M3 (decision D-A16a). Labels: [verified] = checked in a run listed here;
 [declared] = fixed in the config before the run; [inferred] = reading of the numbers, not tested.
 
 Plan: `docs/blueprint_a_plan.md` Sections 4–6 and 8 (T9). Experiment config
@@ -25,14 +28,17 @@ development result) in `docs/decisions.md`. Every run below is in `docs/blueprin
 
 ## 2. Runs (development drives, 7 drives, 3,193 frames)
 
-| Stage | Run |
-|---|---|
-| measurements (GT guard clean) | `outputs/20261210-100503_selfcal_meas_dev` |
-| scale curves (evaluation side) | `outputs/20261210-095854_scale_curves_dev` |
-| noise identification | `outputs/20261210-102711_selfcal_identify_dev` → `configs/experiments/t9_noise_v1.yaml` |
-| grid (144 M5 + 12 M3) | `outputs/20261210-102725_selfcal_grid_dev` |
-| selection | `outputs/20261210-102815_selfcal_select_dev` |
-| oracle sanity | `outputs/20261210-102938_selfcal_oracle_sanity_dev` |
+| Stage | Official run (clean 60891a0) | Preliminary run (dirty tree) |
+|---|---|---|
+| measurements (GT guard clean) | `outputs/20261210-170217_clean_selfcal_meas_dev` | `20261210-100503_selfcal_meas_dev` |
+| scale curves (evaluation side) | `outputs/20261210-163739_clean_scale_curves_dev` | `20261210-095854_scale_curves_dev` |
+| noise identification | `outputs/20261210-171300_clean_selfcal_identify_dev` (equal to `configs/experiments/t9_noise_v1.yaml`, checked by the driver) | `20261210-102711_selfcal_identify_dev` |
+| grid (144 M5 + 12 M3) | `outputs/20261210-171304_clean_selfcal_grid_dev` | `20261210-102725_selfcal_grid_dev` |
+| selection | `outputs/20261210-171359_clean_selfcal_select_dev` | `20261210-102815_selfcal_select_dev` |
+| oracle sanity | `outputs/20261210-171456_clean_selfcal_oracle_sanity_dev` (M5 constants: `outputs/t9_clean_60891a0_selected_candidate.yaml`, generated from the selection; also stored in the run's `config.yaml`) | `20261210-102938_selfcal_oracle_sanity_dev` |
+
+`t9_noise_v1.yaml` keeps its provenance header naming the preliminary identification run, so
+that its SHA256 matches the one recorded by the official grid run.
 
 [verified] The measurement stage reproduces the frozen T8 gap-1 M4 pitch, roll and validity on
 all 3,193 frames (identification run, `t8_equality.passed = true`). Measurement validity: road
