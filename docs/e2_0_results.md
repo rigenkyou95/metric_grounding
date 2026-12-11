@@ -1,7 +1,9 @@
 # E2-0: reproduction of arXiv 2611.20518 (DIMED) Table F.2 on KITTI
 
-Status: **preliminary** (all runs on a dirty working tree at dbf46fd; the E2-0 code is not yet
-committed). Official record: a clean re-run after the commit (Section 6). Labels: [verified] =
+Status: **official record**. Code committed as 2bf185a; every run was re-run on clean commit
+2bf185a (manifests: dirty = false). All 17 per-image result files of the clean run are
+byte-identical to the preliminary runs (dirty tree at dbf46fd), and the GT-source summary is
+identical. Run paths below are the official runs; preliminary runs are listed in Section 6. Labels: [verified] =
 checked in a run listed here; [declared] = fixed in the config before the run; [inferred] =
 reading of the numbers, not tested.
 
@@ -44,10 +46,10 @@ Config edits after approval: only descriptive rows were added (DA-V2 Metric, fp1
 rows), each before any run of it; the six pass rows, the reference values and the tolerance are
 unchanged.
 
-## 2. Result: Table F.2 is reproduced [verified, preliminary]
+## 2. Result: Table F.2 is reproduced [verified]
 
-Run `outputs/20261211-113758_e2_0_dimed_repro_prelim`, comparison
-`outputs/20261211-140638_e2_0_dimed_compare_prelim`. Ours (Table F.2):
+Run `outputs/20261211-181224_clean_e2_0_dimed_repro` (all 17 evaluations), comparison
+`outputs/20261211-193628_clean_e2_0_dimed_compare`. Ours (Table F.2):
 
 | Evaluation | δ1 | Rel | bias | disp. | abs. err | max \|diff\| | p99 \|Δln s*\| | max \|Δln s*\| | n_pix equal | |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -64,12 +66,12 @@ of every evaluation, so the loader, the view reprojection and the GT masks are t
 [verified]. The remaining per-image s* differences (median 3e-5 to 2e-4 in ln s*) are of the
 size expected from a different torch / CUDA build [inferred].
 
-A smoke run of MoGe-2 with K before the full run (`outputs/20261211-112305_e2_0_dimed_smoke`)
+A smoke run of MoGe-2 with K before the preliminary run (`outputs/20261211-112305_e2_0_dimed_smoke`)
 gave the same numbers.
 
 ## 3. The MoGe KITTI ground truth is the official annotated depth [verified]
 
-`scripts/check_e2_0_gt_source.py`, run `outputs/20261211-122807_e2_0_gt_source_prelim`. Each of
+`scripts/check_e2_0_gt_source.py`, run `outputs/20261211-193634_clean_e2_0_gt_source`. Each of
 the 652 `depth.png` (MoGe log encoding) was compared with the official KITTI depth-completion
 annotated map (`data_depth_annotated.zip`, 14,241,086,697 B, SHA256 `09c94ef5…f5a`, read from the
 zip without extraction):
@@ -98,9 +100,8 @@ bias here is not a zero-shot property [inferred].
 
 ### 4.2 fp16 instead of fp32 [verified]
 
-DIMED runs MoGe-2 and Depth Pro in fp32 (no `--fp16` in `run.sh`; adapter default). Run
-`outputs/20261211-140648_e2_0_dimed_fp16_prelim`, compared per image with DIMED's fp32 results of
-the same model (`outputs/20261211-142151_e2_0_dimed_fp16_compare_prelim`):
+DIMED runs MoGe-2 and Depth Pro in fp32 (no `--fp16` in `run.sh`; adapter default). Rows
+`*_fp16` of the official run, compared per image with DIMED's fp32 results of the same model:
 
 | Evaluation | δ1 | bias | disp. | p99 \|Δln s*\| | max \|Δln s*\| |
 |---|---|---|---|---|---|
@@ -117,10 +118,8 @@ code]; the effect is negligible either way.
 
 `scripts/e2_0_adapters/e1_wrappers.py` runs `src/metric_grounding/models/fm_*.py` unchanged, with
 their E1 settings (MoGe-2 and Depth Pro fp16; UniDepthV2 without `resolution_level`; uint8 input),
-on the same 652 views through the same loader and metrics. Run
-`outputs/20261211-142945_e2_0_dimed_e1w_prelim`, comparison
-`outputs/20261211-144744_e2_0_dimed_e1w_compare_prelim`, against DIMED's per-image results of the
-same model:
+on the same 652 views through the same loader and metrics. Rows `e1w_*` of the official run,
+compared with DIMED's per-image results of the same model:
 
 | Evaluation | δ1 | bias | disp. | bias − table | median \|Δln s*\| | p99 \|Δln s*\| | max \|Δln s*\| |
 |---|---|---|---|---|---|---|---|
@@ -184,11 +183,17 @@ same model:
 - Data on E: (not in git): `E:\research\datasets\moge_eval` (zip + extracted `eval/KITTI`),
   `E:\research\datasets\dimed_results`, `E:\research\datasets\kitti_depth_annotated` (zip only,
   14.2 GB). External clones: `E:\research\external\{DIMED,MoGe,UniDepth,ml-depth-pro}`.
-- Official record: after the code is committed, re-run all 17 evaluations, the comparisons and
-  the GT-source check on the clean commit. Depth Pro fp32 took 6,952 s (w/o K) and 1,155 s (with K)
-  for 652 images; during the slow run the process held 11.0 GB dedicated + 1.2 GB shared GPU
-  memory, i.e. it spilled beyond the 12 GB card [verified]; why the second run was 6× faster is
-  not known.
+- Official record (clean 2bf185a): `outputs/20261211-181224_clean_e2_0_dimed_repro`,
+  `outputs/20261211-193628_clean_e2_0_dimed_compare`, `outputs/20261211-193634_clean_e2_0_gt_source`.
+- Preliminary runs (dirty tree at dbf46fd; byte-identical per-image results):
+  `outputs/20261211-113758_e2_0_dimed_repro_prelim` (6 pass rows + DA-V2 Metric; compare
+  `20261211-140638_e2_0_dimed_compare_prelim`), `20261211-140648_e2_0_dimed_fp16_prelim` (compare
+  `20261211-142151_…`), `20261211-142945_e2_0_dimed_e1w_prelim` (compare `20261211-144744_…`),
+  `20261211-122807_e2_0_gt_source_prelim`. Failed attempts, not results: `20261211-112749_…`
+  (wandb missing), `20261211-142156_…` (pillow_heif missing).
+- Run time: Depth Pro fp32 took 6,952 s (w/o K) in the preliminary run, when the process held
+  11.0 GB dedicated + 1.2 GB shared GPU memory (spilled beyond the 12 GB card) [verified]; in the
+  official run it took 1,127 s and 1,155 s. Why the first run spilled is not known.
 
 Not done in E2-0a: the other 8 architectures of Table F.2 (Metric3D-v2, DA3METRIC, MoGe-3,
 MetricAnything ×2, FoundationGeo, UniK3D, DepthVLM); weights sizes to be reported first (D-A18.4).
