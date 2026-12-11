@@ -219,3 +219,17 @@ The user's supplementary notes to the Blueprint A wrap-up are recorded in `docs/
 - Next-stage items E2-0 (reproduce arXiv 2611.20518 Table F.2 on KITTI with its protocol, a
   hard prerequisite), E2-1 to E2-3 and E3 (multi-dataset failure map, decision mid-February)
   are defined in the glossary; they are plans, not decisions on results.
+
+## 2026-12-11: D-A18 answers to the re-planning questions (user, thread reply)
+
+Questions from `docs/replanning_blueprint_a.md` Section e.
+- **D-A18.1 (1A):** M5 v1 is not run on test drives now; only inside a later joint
+  pre-registration, as an ablation row (D-A16a unchanged).
+- **D-A18.2 (2A):** download the KITTI annotated depth GT for E2-0, after its size is reported.
+- **D-A18.3 (3A):** DDAD is the first additional dataset for E3.
+- **D-A18.4 (4A):** E2 / E3 models are the four E1 models plus the models 2611.20518 evaluates.
+- **D-A18.5 (5B):** the 3 % road-scale-noise test is done inside E2-3, on the best input mode.
+- **D-A18.6 (6B):** all caches stay on E:. No external disk can be bought before the new budget
+  (expected April 2027). Disk space for E2 / E3 must be planned within E: (568 GB free on
+  2026-12-11); any deletion of caches needs the user's separate approval.
+- **D-A18.7 (7B):** `blueprint-a-final` stays at 8ee2917; `blueprint-a-wrapup` tags 7f00a25.

@@ -1,6 +1,6 @@
 # Re-planning after Blueprint A (D-A15b)
 
-Date: 2026-12-11. Status: **draft for the user's review.**
+Date: 2026-12-11. Status: **accepted; Section e answered on 2026-12-11 (D-A18).**
 
 Trigger: D-A15b requires a re-plan before any further work item once M5's depth-accuracy claim
 fails. M5 v1 was stopped at the development result (D-A16a). The metric-FM road-scale check
@@ -118,3 +118,7 @@ Each item has a recommended option marked (rec.).
    - (A, rec.) Move the tag to the final wrap-up commit. The remote tag must then be force-updated
      by you in cmd.
    - (B) Keep the tag at 8ee2917 and add `blueprint-a-wrapup` on the final commit.
+
+**Answers (user, 2026-12-11; D-A18 in `docs/decisions.md`):** 1A, 2A, 3A, 4A, 5B, 6B, 7B.
+For item 6, no external disk is available before the new budget (expected April 2027), so all
+caches stay on E: and E2 / E3 storage is planned within E:.
