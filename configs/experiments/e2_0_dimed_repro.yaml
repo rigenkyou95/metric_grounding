@@ -1,0 +1,72 @@
+# E2-0a: reproduce arXiv 2611.20518 ("What the Averages Hide", DIMED) Table F.2 on KITTI.
+# Fixed before any run; approved by the user in the E2-0 thread on 2026-12-11 ("同意").
+# Protocol: the authors' own evaluation code (DIMED eval/scripts/eval_depth.py, adapters in eval/baselines),
+# MoGe's unmodified data loader and metrics, MoGe benchmark KITTI (652 images, 750x375 view with the
+# principal point at the centre), config eval/configs/metric_depth_only.json restricted with --only KITTI.
+# This is an evaluation entry point: the protocol runs inference and scoring in one process (DIMED design),
+# so it reads the benchmark GT by construction. No KITTI raw / Velodyne / OXTS file is opened.
+
+name: e2_0_dimed_repro
+version: 1
+
+sources:                       # verified 2026-12-11
+  dimed_commit: 1aa54d8879ffeb6a91ebb7ca55645b1226f9721c
+  moge_commit: 74fbce054ebed49800de42d0ad0e83495065719a
+  unidepth_commit: 8d8cfe4c7ee15297099983607febf0d4f32eb3d6
+  depth_pro_commit: 9e65e4dbe9568d23c546fcec53302b10445e109e
+  moge_eval_dataset: {hf_repo: Ruicheng/monocular-geometry-evaluation, revision: 574610d77c0cc14d911a1ff46ec529ba934c8960,
+                      file: KITTI.zip, bytes: 248798343,
+                      sha256: 598d2c9a722b8acefaad6eddb52dc4586678f5bec21de121587b8f5e62cb001a}
+  dimed_results: {hf_repo: hljiang/DIMED, revision: 4e0fb8cb6f5b54ff21c3d92fbbaa3e3c1471870c}
+  n_images: 652
+
+weights:                        # keys of configs/paths.yaml fm_weights; same HF revisions as DIMED (HF HEAD on 2026-12-11)
+  moge2: moge2_vitl
+  unidepth_v2: unidepth_v2_vitl
+  depth_pro: depth_pro
+  da_v2_metric: dav2_metric_vkitti_vits    # descriptive row only (E1 model; not in 2611.20518)
+
+# One entry per model evaluation; adapter arguments exactly as DIMED eval/run.sh (defaults otherwise:
+# MoGe-2 fp32, resolution_level 9; UniDepthV2 resolution_level 9; Depth Pro fp32).
+evaluations:
+  - {run: moge2,             adapter: moge,        with_k: false, args: [--version, v2]}
+  - {run: moge2_withK,       adapter: moge,        with_k: true,  args: [--version, v2]}
+  - {run: unidepth_v2,       adapter: unidepth_v2, with_k: false, args: []}
+  - {run: unidepth_v2_withK, adapter: unidepth_v2, with_k: true,  args: []}
+  - {run: depth_pro,         adapter: depth_pro,   with_k: false, args: []}
+  - {run: depth_pro_withK,   adapter: depth_pro,   with_k: true,  args: []}
+  # Descriptive row, no reference, no pass criterion (added 2026-12-11 before any run of it):
+  # E1's DA-V2 Metric (VKITTI Small); MoGe's own adapter with only the checkpoint path made an option.
+  # The model takes no intrinsics, so only the w/o K condition exists.
+  - {run: da_v2_metric_vkitti_vits, adapter: da_v2_metric, adapter_path: scripts/e2_0_adapters/da_v2_metric.py,
+     with_k: false, args: [--backbone, vits, --domain, outdoor]}
+  # Precision sensitivity rows (descriptive, added 2026-12-11 before any run of them): DIMED runs MoGe-2 and
+  # Depth Pro in fp32, our E1 ran both in fp16. Compared per image with DIMED's fp32 results of the same model.
+  - {run: moge2_fp16,           adapter: moge,      with_k: false, args: [--version, v2, --fp16], fp32_reference: moge2}
+  - {run: moge2_withK_fp16,     adapter: moge,      with_k: true,  args: [--version, v2, --fp16], fp32_reference: moge2_withK}
+  - {run: depth_pro_fp16,       adapter: depth_pro, with_k: false, args: [--fp16], fp32_reference: depth_pro}
+  - {run: depth_pro_withK_fp16, adapter: depth_pro, with_k: true,  args: [--fp16], fp32_reference: depth_pro_withK}
+  # E1-wrapper rows (descriptive, added 2026-12-11 before any run of them): our E1 inference wrappers
+  # (src/metric_grounding/models/fm_*.py, E1 settings: MoGe-2 and Depth Pro fp16, UniDepthV2 without
+  # resolution_level, uint8 input) on the same views; compared per image with DIMED's results of that model.
+  - {run: e1w_moge2,             adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, moge2_vitl],       weights_key: moge2_vitl,       fp32_reference: moge2}
+  - {run: e1w_moge2_withK,       adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, moge2_vitl],       weights_key: moge2_vitl,       fp32_reference: moge2_withK}
+  - {run: e1w_unidepth_v2,       adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, unidepth_v2_vitl], weights_key: unidepth_v2_vitl, fp32_reference: unidepth_v2}
+  - {run: e1w_unidepth_v2_withK, adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, unidepth_v2_vitl], weights_key: unidepth_v2_vitl, fp32_reference: unidepth_v2_withK}
+  - {run: e1w_depth_pro,         adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, depth_pro],        weights_key: depth_pro,        fp32_reference: depth_pro}
+  - {run: e1w_depth_pro_withK,   adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, depth_pro],        weights_key: depth_pro,        fp32_reference: depth_pro_withK}
+
+# Table F.2 (arXiv 2611.20518v1), KITTI, 652 images; equal to the released results.json (checked 2026-12-11).
+reference_table_f2:
+  moge2:             {delta1: 0.636, rel: 0.179, bias: -0.198, dispersion: 0.103, abs_err: 0.199}
+  moge2_withK:       {delta1: 0.936, rel: 0.087, bias: -0.000, dispersion: 0.050, abs_err: 0.036}
+  unidepth_v2:       {delta1: 0.954, rel: 0.086, bias: 0.038,  dispersion: 0.073, abs_err: 0.064}
+  unidepth_v2_withK: {delta1: 0.977, rel: 0.060, bias: 0.025,  dispersion: 0.033, abs_err: 0.034}
+  depth_pro:         {delta1: 0.383, rel: 0.235, bias: -0.265, dispersion: 0.154, abs_err: 0.268}
+  depth_pro_withK:   {delta1: 0.888, rel: 0.108, bias: -0.020, dispersion: 0.137, abs_err: 0.088}
+
+# Pass criteria, per model evaluation (all must hold), fixed before the run:
+tolerance:
+  table_abs_diff_max: 0.003          # |ours - Table F.2| for delta1, rel, bias, dispersion, abs_err
+  per_image_dlns_p99_max: 0.01       # 99th percentile over 652 images of |ln s*_ours - ln s*_DIMED|
+# Reported, not pass criteria: identical per-image n_pix, max |d ln s*|, per-image delta1 / rel diffs.

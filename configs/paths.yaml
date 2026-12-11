@@ -46,3 +46,14 @@ upstream_clones:                  # full upstream git clones (outside the repo),
   MoGe: "E:/research/external/MoGe"
   ml-depth-pro: "E:/research/external/ml-depth-pro"
   SEA-RAFT: "E:/research/external/SEA-RAFT"
+
+e2_0:                             # E2-0 reproduction of arXiv 2611.20518 (configs/experiments/e2_0_dimed_repro.yaml)
+  python: "E:/venvs/mg-dimed/Scripts/python.exe"
+  dimed_repo: "E:/research/external/DIMED"            # antigravity-tech/DIMED @ 1aa54d8
+  moge_repo: "E:/research/external/MoGe"              # full clone @ 74fbce0 (has moge/test)
+  unidepth_repo: "E:/research/external/UniDepth"
+  depth_pro_repo: "E:/research/external/ml-depth-pro"
+  moge_eval_data_root: "E:/research/datasets/moge_eval"   # DATA_ROOT; contains eval/KITTI (from KITTI.zip)
+  moge_eval_kitti_zip: "E:/research/datasets/moge_eval/KITTI.zip"
+  dimed_results: "E:/research/datasets/dimed_results/results/main"
+  kitti_depth_annotated_zip: "E:/research/datasets/kitti_depth_annotated/data_depth_annotated.zip"
