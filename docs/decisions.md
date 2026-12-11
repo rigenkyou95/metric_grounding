@@ -233,3 +233,37 @@ Questions from `docs/replanning_blueprint_a.md` Section e.
   (expected April 2027). Disk space for E2 / E3 must be planned within E: (568 GB free on
   2026-12-11); any deletion of caches needs the user's separate approval.
 - **D-A18.7 (7B):** `blueprint-a-final` stays at 8ee2917; `blueprint-a-wrapup` tags 7f00a25.
+
+## 2026-12-11: D-A19 research statement as decision anchor; E3 criterion 5; G4 (user, project chat)
+
+Context: the user drafted `docs/research_statement.md` (committed separately in 8fec4d5). It states
+the core question (when a monocular-camera AI system has enough confidence to support real use in
+the physical world; sub-questions reliability, operational boundaries, standards) and the working
+hypothesis "geometry as a verifier, not a corrector" (a hypothesis, not a result).
+
+- **D-A19a:** `docs/research_statement.md` is the anchor for stage-level decisions. Rule added to
+  CLAUDE.md Section 2: every stage-level decision (new blueprint, pivot, paper target, choice of E3
+  candidate problems) is checked against it, and the check (does it serve the core question, which
+  sub-question) is recorded here. A direction that only reduces error without answering "when can
+  the output be trusted" is labelled "off the main line" (偏离主线), with the reason it is still
+  worth doing.
+- **D-A19b:** E3 candidate criterion 5 changes from "a feasible correction signal exists" to
+  "**a signal observable at test time predicts this kind of failure**". Correction becomes
+  optional. This supersedes the wording "有可行的信号" in `docs/glossary.md` (E3) and "with a feasible
+  signal" in `docs/replanning_blueprint_a.md` Section d; those documents are not edited.
+- **D-A19c:** E3 adds a predictability layer: for every failure mode and every candidate signal
+  (road-plane consistency, multi-view tiling consistency, temporal consistency, intrinsics
+  consistency, cross-model consistency), compute AUROC, risk–coverage curves and conformal
+  coverage.
+- **D-A19d:** the literature scan adds **G4**: uncertainty estimation, failure prediction, runtime
+  monitoring and conformal prediction for monocular depth. Until G4 is done, the novelty of
+  "geometry as a verifier" is treated as unverified.
+- `docs/e3/e3_plan_draft.md` does not exist yet (checked 2026-12-11); it will be written to
+  D-A19b–d when E3 is drafted, not created now.
+
+Check against `docs/research_statement.md` (D-A19a applied to this decision): serves the core
+question. D-A19b and D-A19c serve **reliability** (which test-time signals predict metric error)
+and **standards** (risk–coverage and conformal guarantees); the E3 atlas itself serves
+**operational boundaries**. D-A19d is a novelty check for the same hypothesis. Not off the main
+line. E2-0 (in progress) is a protocol validation prerequisite for E3 and is not changed by this
+decision.

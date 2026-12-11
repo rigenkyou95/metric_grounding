@@ -37,6 +37,15 @@ Do not assume later work items exist.
 - Prefer simple, readable implementations over clever ones. Add a unit test for every
   geometric or metric function (projection, depth conversion, crop, metrics).
 - Changes to this file are proposed as a diff and applied only after user approval.
+- **Research anchor:** `docs/research_statement.md` states the core question of the PhD (when a
+  monocular-camera AI system is trustworthy enough for real use) and its three sub-questions
+  (reliability, operational boundaries, standards). Every stage-level decision (new blueprint,
+  pivot, paper target, choice of E3 candidate problems) is checked against it, and the check is
+  recorded in `docs/decisions.md`: whether the decision serves the core question, and which
+  sub-question it serves (D-A19).
+- A direction that only reduces error and does not answer "when can the output be trusted" is
+  labelled **off the main line (偏离主线)** in that record, with the reason why it is still worth
+  doing.
 
 ## 3. Relationship to the legacy project
 
