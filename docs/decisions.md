@@ -319,3 +319,8 @@ to the model's own uncertainty); the risk–coverage curves are a first step tow
 (**standards**). Not off the main line. Limits: development drives that were also used to tune
 M5 v1 (no M5 output is read); 7 drives, so all CIs are descriptive; G4 (D-A19d) is not done, so a
 positive result is not yet a novelty claim.
+- **D-A20 outcome (2026-12-12, recorded, not a new decision):** official clean run at cdf1695,
+  byte-identical to the preliminary run: primary row AUROC(S1) 0.629 (CI 0.470–0.706),
+  ΔAUROC +0.011, verdict **NO_GO** in both settings (resolution_level 9 is a no-op on full KITTI
+  frames, so the two settings are the same data). Details and the [inferred] reading:
+  `docs/v0_verifier_gate_results.md`.
