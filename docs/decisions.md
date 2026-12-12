@@ -267,3 +267,55 @@ and **standards** (risk–coverage and conformal guarantees); the E3 atlas itsel
 **operational boundaries**. D-A19d is a novelty check for the same hypothesis. Not off the main
 line. E2-0 (in progress) is a protocol validation prerequisite for E3 and is not changed by this
 decision.
+
+## 2026-12-11: D-A20 V0, the "geometry as a verifier" gate
+
+Status: **accepted** (all before any V0 computation). The user chose option A for the resolution
+setting (2026-12-11, reply "选择A"), accepted all three edits of the decision rule and approved the
+inference (2026-12-12, reply "1，全部接受，2批准推理"). Config fixed; committed SHA256
+`0522257477d1f26cb06f5062934762fadd8ae243a61949de47db67f407a220c0`. The preliminary runs recorded
+`2ab6a116…76fe`, the same content with CRLF line endings (normalised to LF before the commit;
+no value changed). Config:
+`configs/experiments/v0_verifier_gate.yaml` (status draft).
+
+Context: the user's V0 task (2026-12-11) asks whether the road-plane consistency signal of
+D-A16b (S1 = |log s_F1|) predicts per-frame failure of a metric foundation model (AbsRel > τ)
+without ground truth, and whether it adds information beyond UniDepthV2's own uncertainty (S2).
+Development drives only (7 drives, 3,193 frames); analysis of existing D-A16b data, plus a
+re-inference of UniDepthV2 for its uncertainty output, which needs the user's approval.
+Precondition checked: E2-0 is committed (2bf185a, official record 75dd2d9) and found no fault in
+the inference pipeline; it found that our UniDepthV2 wrapper leaves `resolution_level` unset
+(DIMED: 9), which changes the per-image scale of UniDepthV2 RGB-only by up to 35 % on the
+750 × 375 view (`docs/e2_0_results.md` 4.3).
+
+- **D-A20a (data):** primary row UniDepthV2 RGB-only, τ = 0.10; τ = 0.15 and the per-model 80th
+  percentile of raw AbsRel are descriptive, as are UniDepthV2 + K, Depth Pro + f and MoGe-2 + fov.
+  The frame without a valid F1 plane (0005 / 0000000056) is excluded and listed.
+- **D-A20b (resolution, accepted: option A):** the primary row uses the D-A16b data
+  (default setting); pre-declared sensitivity rows with `resolution_level` = 9; if the two
+  settings give different verdicts, V0 is "setting-dependent" and not a GO. (Not chosen: B, level 9
+  primary; C, default only.)
+- **D-A20c (S2 semantics):** UniDepthV2's `confidence` is exp(σ), where σ is trained to regress
+  the metric log-depth error (arXiv 2502.20110v2, Sec. III-E, Eq. 5) [verified]. So S2 uses the
+  mean and the 90th percentile of σ (larger = more expected error), on the full frame and on the
+  predicted road mask. It is a strong baseline: it was trained to predict exactly this error.
+- **D-A20d (decision rule, accepted with the edits):** in this order on the primary row: GO = AUROC(S1) ≥ 0.65,
+  cluster-bootstrap CI lower bound > 0.5 and ΔAUROC(S2 + S1 vs S2, leave-one-drive-out logistic
+  regression) ≥ 0.03; REDUNDANT = AUROC ≥ 0.65, CI lower bound > 0.5, ΔAUROC < 0.03;
+  NO_GO = AUROC < 0.60, or AUROC < 0.65 with a CI that contains 0.5; otherwise WEAK. Proposed
+  edits to the user's rule: the order, the CI condition in REDUNDANT, and "CI contains 0.5" alone
+  no longer forces NO_GO when AUROC ≥ 0.65 (with 7 drives that is inconclusive, so WEAK).
+
+- **D-A20e (implementation, uncommitted):** `models/fm_unidepth_unc.py` (UniDepthV2 with sigma
+  and an optional `resolution_level`; the E1 wrapper is unchanged), `verify/signals.py` (method
+  side), `eval/verifier_stats.py`, entry points `scripts/run_v0_unidepth.py`, `run_v0_signals.py`,
+  `run_v0_analysis.py`; tests `tests/test_v0_verifier.py`. A row is also marked unstable when
+  fewer than 5 % of its frames are negatives (e.g. UniDepthV2 + K at τ = 0.10).
+
+Check against `docs/research_statement.md` (D-A19a): serves the core question. V0 is the first
+direct test of the working hypothesis "geometry as a verifier" and answers part of sub-question
+1 (**reliability**: which test-time observable signal predicts metric error, and whether it adds
+to the model's own uncertainty); the risk–coverage curves are a first step towards sub-question 3
+(**standards**). Not off the main line. Limits: development drives that were also used to tune
+M5 v1 (no M5 output is read); 7 drives, so all CIs are descriptive; G4 (D-A19d) is not done, so a
+positive result is not yet a novelty claim.

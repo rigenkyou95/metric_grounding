@@ -1,0 +1,166 @@
+# V0: "geometry as a verifier" gate (decision D-A20, docs/decisions.md).
+# Question: without ground truth at test time, does the road-plane consistency signal predict
+# whether a metric foundation model fails on a frame, and does it add information beyond the
+# model's own uncertainty output? (docs/research_statement.md, sub-question 1: reliability.)
+# DEVELOPMENT drives only (the 7 D-A16b drives, 3,193 frames); no Eigen-test drive is read.
+# Analysis only: no constant below is tuned on data; no M5 output is read.
+version: 1
+status: fixed            # option A chosen by the user (2026-12-11, "选择A"); decision-rule edits accepted
+                         # and inference approved by the user (2026-12-12, "1，全部接受，2批准推理"),
+                         # before any V0 computation. Any change -> version 2.
+
+# ---------------------------------------------------------------------------------------------
+# Inputs (D-A16b official record, clean commit 60891a0; docs/fm_road_scale_check_results.md)
+inputs:
+  eval_run: "outputs/20261210-220758_clean_fm_road_scale_eval_dev"   # per_frame_metrics.csv
+  road_scale_runs:
+    unidepth_v2_vitl/none:  "outputs/20261210-180647_clean_fm_road_scale_unidepth_v2_vitl_none_dev"
+    unidepth_v2_vitl/kitti: "outputs/20261210-190835_clean_fm_road_scale_unidepth_v2_vitl_kitti_dev"
+    depth_pro/kitti:        "outputs/20261210-200923_clean_fm_road_scale_depth_pro_kitti_dev"
+    moge2_vitl/kitti:       "outputs/20261210-210958_clean_fm_road_scale_moge2_vitl_kitti_dev"
+  fm_runs:               # full-size float32 depth, <drive>/<frame>.npy
+    unidepth_v2_vitl/none:  "outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev"
+    unidepth_v2_vitl/kitti: "outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev"
+    depth_pro/kitti:        "outputs/20261210-173203_clean_fm_depth_pro_kitti_dev"
+    moge2_vitl/kitti:       "outputs/20261210-175748_clean_fm_moge2_vitl_kitti_dev"
+  road_masks: "outputs/20261208-212106_clean_seq_inputs_dev/<drive>/masks"   # TwinLiteNet++, method side
+  frames: 3193
+  provenance: "every consumed file is hashed; depth files are checked against the F1 runs' records"
+
+# Inventory (2026-12-11, read-only) [verified]:
+#  - per_frame_metrics.csv: 4 models x 3,193 frames; raw AbsRel = f0_AbsRel; no frame < 50 GT pixels.
+#  - F1 has no valid plane only on 2011_09_26_drive_0005_sync/0000000056 (all four models).
+#  - UniDepthV2 uncertainty was not saved (models/fm_unidepth.py keeps depth only).
+#  - Dense depth is stored, so S3 is possible.
+
+guard:                   # extra directories the method-side stages refuse (besides LiDAR, legacy GT,
+  forbidden_runs:        # monodepth2 GT, annotated GT and the MoGe benchmark data)
+    - "outputs/20261208-171014_clean_gt_cache"
+    - "outputs/20261210-220758_clean_fm_road_scale_eval_dev"
+
+# ---------------------------------------------------------------------------------------------
+# UniDepthV2 resolution setting (E2-0, docs/e2_0_results.md 4.3): D-A16b ran UniDepthV2 without
+# `resolution_level` (UniDepth default pixel bounds); DIMED uses 9. On the 750x375 view this changes
+# the per-image scale by up to 35 % (RGB-only) / 7 % (with K).
+resolution:
+  option: A              # chosen by the user 2026-12-11 ("选择A")
+  A: >
+    primary = D-A16b data (setting "default"). Pre-declared sensitivity rows (setting "res9"):
+    UniDepthV2 none / kitti with resolution_level = 9, analysed exactly like the primary rows. If
+    the verdict of the primary row differs between the two settings, V0 is reported as
+    SETTING_DEPENDENT and is not a GO.
+  res9_pipeline: >
+    scripts/run_v0_unidepth.py --resolution-level 9 --save-depth (depth + uncertainty), then the
+    unchanged D-A16b scripts run_fm_road_scale.py and run_fm_road_scale_eval.py with
+    configs/experiments/fm_road_scale_check.yaml (fixed; identical F1 constants and standard_eigen
+    evaluation). The D-A16b go / no-go decision printed by that evaluation is not used.
+
+# ---------------------------------------------------------------------------------------------
+# Re-inference for S2 (approved by the user 2026-12-12; mg-fm env, GPU, GT guard)
+uncertainty_inference:
+  script: scripts/run_v0_unidepth.py
+  models: [unidepth_v2_vitl/none, unidepth_v2_vitl/kitti]
+  default_setting: >
+    identical to the D-A16b FM runs (weights, wrapper call, input, K); the depth of every frame must
+    equal the D-A16b .npy byte for byte (SHA256 of the serialised float32 array), otherwise the run
+    stops and the maximum difference is reported. So S2 comes from the same forward pass as the
+    depth that is evaluated. Depth is not stored again.
+  res9_setting: "resolution_level = 9, depth stored (float32, 1.86 MB / frame)"
+  output_semantics: >
+    UniDepthV2 returns out["confidence"] = exp(sigma), where sigma is trained to regress the
+    absolute metric log-depth error |log Z - log Z*| (arXiv 2502.20110v2, Sec. III-E, Eq. 5,
+    stop-gradient on the error) [verified, paper and code]. Larger = more expected error.
+  stored:
+    frame_stats: "per frame: mean and p90 of sigma on each region (per_frame.csv)"
+    quarter_maps: "sigma at 1/4 resolution (cv2.INTER_AREA, 310 x 93), float16, sigma/<drive>/<frame>.npz"
+  cost_estimate: >
+    default: ~8 min GPU per configuration (D-A16b: 7 min 47 s), ~0.2 GB each. res9: GPU time not
+    measured (higher internal resolution, estimate 10-20 min each), ~6 GB each; then F1 ~1 h CPU
+    each and one evaluation run. GPU and CPU stages run one after the other.
+
+# ---------------------------------------------------------------------------------------------
+# Signals (src/metric_grounding/verify/signals.py; scripts/run_v0_signals.py). None may use GT,
+# LiDAR, OXTS or the position of GT pixels; computed under GroundTruthGuard and joined with the
+# targets only in the evaluation entry point (scripts/run_v0_analysis.py).
+signals:
+  S1_road_inconsistency: "|log f1_s| (single-frame F1 scale of D-A16b, not the causal F2)"
+  S1_invalid_frames: >
+    frames with f1_valid = 0 are excluded from every AUROC, regression and risk-coverage curve of
+    that row (same frame set for all signals); they are listed with their AbsRel and labels.
+    Expected: 1 frame per model, so no failure rate is computed for them.
+  S2_model_uncertainty:          # UniDepthV2 rows only
+    statistic: [mean, p90]       # of sigma = log(confidence); larger = more expected error
+    regions:
+      full: "all pixels of the full 375 x 1242 frame"
+      road: "TwinLiteNet++ road mask of the seq-inputs run (the mask F1 uses)"
+    note: >
+      The task text says "low quantile" of the confidence; UniDepthV2's output is an error
+      estimate, so the worst-case analogue is the high quantile (p90).
+  S3_cross_model_disagreement:   # optional, descriptive only, not in the decision
+    grid: "Garg-crop region, stride 8 px, offset 4 px (fixed, independent of GT)"
+    preprocessing: "pixels non-finite or <= 0 dropped; predictions clipped to [1, 80] m"
+    pair_statistic: "median over grid of |log(D_a / D_b)|"
+    per_model: "S3_a = median of the pair statistics of the 3 pairs that contain model a"
+    models: "the 4 D-A16b configurations (setting default)"
+
+# ---------------------------------------------------------------------------------------------
+targets:
+  error: "f0_AbsRel (raw, standard_eigen: monodepth2 GT, Garg crop, 1 < gt < 80, clip [1, 80])"
+  q80: "per row, 80th percentile (numpy linear) of f0_AbsRel; depends on the error distribution only"
+  unstable: "positive rate < 5 % (or > 95 %, i.e. fewer than 5 % negatives)"
+
+analysis:                # read by scripts/run_v0_analysis.py
+  tau_fixed: [0.10, 0.15]
+  q_percentile: 80
+  unstable_if_positive_rate_below: 0.05
+  bootstrap_resamples: 10000
+  bootstrap_seed: 20261208
+  l2: 1.0
+  risk_coverage_tau: "0.1"     # the tau whose out-of-fold S1+S2 probability orders the S1+S2 curve
+  coverages: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50,
+              0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00]
+
+metrics:
+  spearman: "signal vs f0_AbsRel, per row"
+  auroc: >
+    Mann-Whitney with average ranks for ties; larger signal = predicted failure. CI: cluster
+    bootstrap over drives (10,000 resamples, seed 20261208, percentile 95 %; resamples with one
+    class are dropped and counted). 7 drives: CIs are descriptive.
+  incremental: >
+    logistic regression, leave-one-drive-out (7 folds), features standardised on the training
+    folds, L2 penalty 1.0 on the coefficients (not the intercept), Newton-IRLS (tol 1e-10, max 100
+    iterations; numpy, no scikit-learn in the project envs). Feature sets: S1; S2 (all four S2
+    features); S2 + S1. delta_AUROC = AUROC of the pooled out-of-fold probabilities of S2 + S1
+    minus that of S2; its CI is a cluster bootstrap of the pooled out-of-fold probabilities (no
+    refit), descriptive.
+  risk_coverage: >
+    orderings S1, S2_full_mean, S1+S2 (out-of-fold probability at tau 0.10), oracle (true AbsRel),
+    no rejection; at coverage c accept the ceil(c N) frames with the lowest score; y = mean
+    f0_AbsRel of the accepted frames; AURC = mean over the coverage grid.
+  per_date: "AUROC of S1 per recording date (descriptive)"
+
+rows:
+  primary: {model: unidepth_v2_vitl/none, tau: 0.10}
+  descriptive: "every other row and tau; Depth Pro and MoGe-2 have S1 and S3 only"
+
+# ---------------------------------------------------------------------------------------------
+# Decision rule, applied to the primary row of each setting in the order GO, REDUNDANT, NO_GO,
+# WEAK; fixed before any computation. The edits marked [edit] were accepted by the user (2026-12-12).
+decision:
+  settings: [default, res9]       # final = the common verdict, or SETTING_DEPENDENT
+  thresholds: {auroc_go: 0.65, auroc_no_go: 0.60, delta_go: 0.03}
+  GO: "AUROC(S1) >= 0.65 AND CI lower bound > 0.5 AND delta_AUROC(S2+S1 vs S2) >= 0.03"
+  REDUNDANT: "AUROC(S1) >= 0.65 AND CI lower bound > 0.5 AND delta_AUROC < 0.03"   # [edit] CI condition added
+  NO_GO: "AUROC(S1) < 0.60, OR (AUROC(S1) < 0.65 AND the CI contains 0.5)"          # [edit] was: AUROC < 0.6 OR CI contains 0.5
+  WEAK: "any other case (e.g. AUROC >= 0.65 with a CI that contains 0.5)"
+  delta_rule_uses: "point estimate; its CI is reported"
+  original_rule_as_requested: >
+    GO: AUROC >= 0.65 and CI lower > 0.5 and delta >= 0.03; REDUNDANT: AUROC >= 0.65 and
+    delta < 0.03; NO_GO: AUROC < 0.6 or CI contains 0.5; otherwise WEAK.
+  note: >
+    A GO only means that road-plane consistency is worth carrying into the E3 predictability layer
+    (D-A19c); it is a development-set result, not a claim.
+
+reproducibility:
+  runs: "preliminary on the dirty tree, then re-run on a clean commit; byte-identical outputs required"
+  outputs: "outputs/<YYYYMMDD-HHMMSS>_v0_*/ with manifest, config snapshot, per-frame CSV, log"
