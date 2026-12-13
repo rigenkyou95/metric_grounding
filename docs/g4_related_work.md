@@ -40,7 +40,7 @@ component, must be cited and compared; **low** = related background; **none**.
 | 2.1 | Deng et al., calibration audit of feed-forward 3D confidence (2608.29705) | GT audit of native per-pixel confidence (DUSt3R…VGGT, + UniDepthV2), conformal refinements | **medium** |
 | 2.2 | MonoCal (2611.19188) | label-free calibration of per-pixel σ via disagreement with a second network, KITTI | **medium** |
 | 2.3 | DIMED (2611.20518) | per-image failure rate, scale vs structure, shared vs model-specific failures (GT-based) | **medium** (motivation; not a predictor) |
-| 2.4 | From Depth to Safe Depth (2611.13769) | head on frozen DA V2 metric + conformal margin for navigation | **medium** (conformal + metric FM) |
+| 2.4 | From Depth to Safe Depth (2611.13769) | trained head on frozen DA V2 metric (ViT-S, Hypersim) + pixel-level split-conformal margin; indoor simulation only (full text read 2026-12-12) | **low-medium** (conformal + metric FM; no frame level, no real data) |
 | 2.5 | Auditing latent-space monitors for AD (2609.30557) | post-hoc frame-level failure monitors (AUROC, selective risk) for map generation / planning | **medium** (template, other task) |
 | 3.x | Pixel-level depth UQ (Poggi 2020, GrUMoDepth, Landgraf 2025, UfM*, Qu 2022, MonoProb, Hornauer OOD 2023) | per-pixel uncertainty, AUSE; median-aligned or not scale-separated | **low** |
 | 4.x | Runtime monitoring (survey 2511.05982, Antonante 2021, FuzzRisk 2411.08060) | consistency-based monitors; none for depth scale via geometry | **low** |
@@ -126,16 +126,60 @@ claims in Section 7 are used and the ones listed as "do not claim" are avoided.
   the analysis level; the authors could easily turn it into a test-time predictor in a follow-up
   [推测]. Code and per-image labels released (E2-0 reproduced Table F.2, commit 2bf185a).
 
-### 2.4 Firouzi Daghigh, Ayat — "From Depth to Safe Depth: Uncertainty-Aware Monocular Perception for Mobile Robot Navigation", arXiv 2611.13769 (10 Nov 2026)
-- Read: **abstract only** [未核实 beyond the abstract].
-- A small head on a frozen Depth Anything V2 (metric) predicts a per-pixel log-depth correction
-  and uncertainty; the navigation stack uses a one-sided depth bound whose margin "is set by
-  conformal calibration on a held-out world"; simulated Nav2, collisions 63 % → 3 % [abstract].
-- **Difference from us:** trained head, per-pixel bound, simulation, indoor/mobile robot; no
-  geometry signal, no frame-level acceptance, no driving data.
-- **Risk: medium** for any claim "first conformal guarantee for metric FM depth". Must read the
-  full text before E3 is written. Our conformal component must be framed as a frame-level
-  acceptance rule under drive-clustered exchangeability, not as "conformal depth".
+### 2.4 Firouzi Daghigh, Ayat — "From Depth to Safe Depth: Uncertainty-Aware Monocular Perception for Mobile Robot Navigation", arXiv 2611.13769 (v1, 10 Nov 2026)
+- Read: **full** (2026-12-12, the arXiv TeX source `main.tex`, all sections, tables and
+  references; the arXiv HTML view does not exist for this paper). IEEEtran journal format, venue
+  not stated. Code, models and test results announced at github.com/saeed5959/depth_safe_robot
+  (not checked). Licence CC BY-NC-ND 4.0.
+- Model and head [原文, Sec. III-A/B/C]: **frozen** Depth Anything V2 **metric, ViT-S, Hypersim
+  (indoor) checkpoint**, 518 px input. A 0.58 M-parameter U-Net head reads the 32-channel DPT
+  decoder features, log d_DA and RGB, and outputs a per-pixel log-depth correction μ and
+  s = log σ. Loss: β-NLL (β = 0.5) on r = log d_GT − log d̂, pixels weighted 1/max(d_GT, 0.5 m),
+  depth range [0.1, 10] m. Training: 7,045 simulated frames from 4 worlds, 5 epochs, one
+  GTX 1650 (Sec. IV-D). **Needs GT depth for training.**
+- Conformal part [原文, Sec. III-D]: plain **split conformal on pixels**. Score
+  z = (log d̂ − log d_GT)/σ over pixels closer than 3 m of **one held-out validation world**
+  (`train_03`); k = 97.7 % quantile of z, giving k = 3.0; safe depth d_DA·e^(μ − kσ). A
+  constant-margin baseline d_DA·e^(−c) is calibrated to the same pixel coverage (c = 0.73,
+  depth × 0.48). The guarantee is **marginal per pixel, on the calibration world**; the paper
+  states it as "holds for 97.7 % of near pixels on that world". Coverage on the four test worlds
+  is **not reported**; pixel exchangeability is not discussed [原文: absence in the text].
+- Frame-level prediction [原文: absence]: no AUROC, no risk–coverage, no selective prediction, no
+  frame rejection. The only uncertainty-quality number is AUSE 0.028 on the validation world
+  (Sec. V-A). Evaluation is closed-loop navigation (success, collision, McNemar on paired
+  episodes).
+- Data and results [原文, Sec. IV, Tables I–IV]: **simulation only** (Gazebo Fortress, ROS 2,
+  procedurally generated indoor worlds with glass, blank walls, dark regions; camera 0.55 m high,
+  pitched 0.2 rad down). No real data, no driving data. Raw DA V2 AbsRel 0.262, δ1 62.5 %; with
+  μ 0.134, 91.9 % (Table I); the ratio of predicted to true depth "varied between roughly 0.8 and
+  2 across scenes" (Sec. V-A). Navigation over 120 paired episodes: raw 37 % success / 63 %
+  collision; margin 30 % / 5 %; μ 60 % / 15 %; safe 70 % / 3 %; GT 93 % / 2 % (Table II).
+- Geometry [原文, Sec. III-E]: a **floor plane from known camera height and pose is used per
+  pixel**: a pixel is classified as floor if log d_est − log d_floor ≥ −τ (τ = 0.15, or max(0.15,
+  kσ) for the safe variant), and its depth is replaced by d_floor. Purpose: stop the lowered
+  depth bound from lifting the floor into phantom obstacles. This is a per-pixel ground
+  classification for the cost map, **not** a check of whether the depth map is trustworthy, and
+  it never aggregates the floor residual to a frame-level scale or failure score.
+- Not used [原文: absence]: cross-model disagreement, temporal consistency, native FM confidence,
+  MC dropout or ensembles as baselines (the only baselines are raw, constant margin and μ alone).
+- Limitations stated [原文, Sec. VI]: simulation only, one robot, one camera, one model; flat
+  floor assumed; head trained on worlds from the same generator; about 1 Hz inference. Future
+  work names "navigation-aware calibration" and epistemic uncertainty for unseen environments.
+- **Difference from us:** a trained per-pixel correction + σ head (needs GT, simulator-specific),
+  pixel-level split conformal on one world, indoor robot navigation; we study training-free,
+  frame-level failure prediction of several metric FMs on real driving data, with signals that
+  need no training (S1 road plane, S3 cross-model). Their floor-plane test is the closest use of
+  a ground plane as a per-pixel plausibility check that G4 has found [推测: it shows the idea of
+  comparing predicted depth with the plane-implied depth is natural; our contribution cannot be
+  "using the plane residual", only the frame-level verification and the evidence of when it
+  works]. Their finding that DA V2 metric scale varies 0.8–2× across scenes is consistent with
+  DIMED and with our b3 / V0 Depth Pro result [推测].
+- **Risk: revised from medium to low-medium.** No frame-level failure prediction, no real data,
+  no coverage under shift. It must still be cited (a) for "conformal calibration of a metric FM
+  depth bound" (so we cannot claim the first conformal use with metric FMs), (b) for the per-pixel
+  floor-plane test, and (c) as an example where a calibrated pixel margin differs sharply from a
+  uniform one (40 points of navigation success, Sec. VI) — a pixel-level analogue of our
+  model-conditional finding.
 
 ### 2.5 Advani, Hogale, Kumar — "Auditing Latent-Space Monitors for Autonomous Driving", arXiv 2609.30557 (v1, 24 Sep 2026)
 - Read: partial (HTML). Venue not stated.
@@ -240,7 +284,8 @@ from per-pixel error, none uses geometry or a ground plane, none gives conformal
 - **5.4** Teneggi et al. (K-RCPS, ICML 2023); conformal 3D Gaussian splatting (arXiv 2612.15426,
   search snippet only); structured-light per-pixel conformal (arXiv 2607.11928, snippet only).
   Risk: low. [未核实]
-- **5.5** 2608.29705 (Section 2.1) and 2611.13769 (Section 2.4) are the only depth / 3D works
+- **5.5** 2608.29705 (Section 2.1) and 2611.13769 (Section 2.4; pixel-level split conformal on one
+  simulated world, test-world coverage not reported) are the only depth / 3D works
   found that apply conformal methods; neither at frame level, neither with geometry.
 
 Methodological note [推测]: conformal guarantees need exchangeability between calibration and
@@ -264,10 +309,15 @@ Already covered in T1 (`docs/blueprint_a_related_work.md` 2.1–2.4) and the 202
   awareness, training-time only [abstract].
 - **FUMET / "Camera Height Doesn't Change", ECCV 2024, arXiv 2312.04530**: camera height from car
   size priors for training [search snippet].
+- **2611.13769 (Section 2.4), added 2026-12-12 after the full read:** compares each pixel's
+  predicted depth with the depth of the known floor plane along its ray (log residual ≥ −τ) to
+  **classify floor pixels** for a robot cost map [原文, Sec. III-E]. A per-pixel plausibility test
+  against the plane, used to edit the depth map, not to judge it; no frame-level score.
 
 In every work found, the ground plane or camera height is used to **produce or train** metric
 scale; none uses it to **decide whether a given depth map can be trusted**, and none reports
-frame-level failure AUROC for it. [推测, Section 8 limits.] The signal itself (implied camera
+frame-level failure AUROC for it (2611.13769 comes closest, with a per-pixel floor test, see
+above). [推测, Section 8 limits.] The signal itself (implied camera
 height vs known height) is old, so a reviewer will call S1 "obvious"; the contribution must be
 the evidence of **when it works and when it does not** (V0: model-dependent).
 
@@ -300,7 +350,9 @@ Check against `docs/research_statement.md` (D-A19a): all points below serve sub-
   selective prediction with a guarantee, calibrated over drives): "accept frames whose signal is
   below t; the expected rate of accepted frames with AbsRel > τ is ≤ ε". Methodological novelty
   is low (standard CRC); the application, the drive-level exchangeability treatment and the
-  measured cross-dataset coverage gap are new as far as found. Risk: medium (2611.13769 must be
+  measured cross-dataset coverage gap are new as far as found. Risk: medium-low after the full read
+  of 2611.13769 on 2026-12-12 (pixel-level split conformal on one simulated world; no frame-level
+  rule, no coverage under shift); originally stated as: medium (2611.13769 must be
   read in full first).
 
 **Do not claim:**
@@ -320,7 +372,7 @@ Check against `docs/research_statement.md` (D-A19a): all points below serve sub-
    "why not just aggregate existing pixel uncertainty?".
 3. Plan the conformal part with drives as exchangeable units, and measure (not assume) coverage
    on DDAD after calibrating on KITTI.
-4. Before E3 is written: read 2611.13769 in full; read 2608.29705 Sec. 5.3 and 6 in full
+4. Before E3 is written: ~~read 2611.13769 in full~~ (done 2026-12-12, Section 2.4); read 2608.29705 Sec. 5.3 and 6 in full
    (UniDepthV2 and conformal repairs); search Google Scholar / IEEE Xplore for the SOTIF-related
    depth monitoring literature (ISO 21448, ISO/PAS 8800 citations not verified here).
 
@@ -348,10 +400,12 @@ Texts read (HTML, partly via summary as marked): 2608.29705, 2611.19188, 2609.30
 2011.07010, 2501.08188, 2605.23098, 2502.05964, 2210.06776, 2411.08060, 2606.16960 (SurroundNEXO:
 cross-view reprojection used as a training loss and metric, not as a test-time error predictor;
 multi-camera, LiDAR-prompted; risk low), 2303.02207, 2611.20518 (Sec. 5–8). Abstracts only:
-2611.13769, 2608.17553 (Scalix: per-frame scale uncertainty inside monocular SLAM, used for
+2608.17553 (Scalix: per-frame scale uncertainty inside monocular SLAM, used for
 optimisation, not failure detection; risk low), 2611.34393 (VEO: explains GT-defined depth
 failures; cause labels near chance with humans, κ = 0.05; risk low), 2308.06072, 2205.09095,
 2604.02639.
+
+Full text read later (2026-12-12): 2611.13769, from the arXiv TeX source (no HTML view exists).
 
 Not done / limits: no Google Scholar, IEEE Xplore, Semantic Scholar or proceedings search; no
 citation-graph walk from Poggi 2020 or UniDepthV2; several 2026 arXiv papers have no venue; 2026
