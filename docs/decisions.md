@@ -324,3 +324,53 @@ positive result is not yet a novelty claim.
   ΔAUROC +0.011, verdict **NO_GO** in both settings (resolution_level 9 is a no-op on full KITTI
   frames, so the two settings are the same data). Details and the [inferred] reading:
   `docs/v0_verifier_gate_results.md`.
+
+## 2026-12-12: D-A21 E3-DDAD plan accepted (user, thread reply "全部接受")
+
+Plan: `docs/e3/e3_ddad_plan.md` (written 2026-12-12, before any DDAD data was downloaded or any
+DDAD result existed). The user accepted all seven items of its Section 10 as recommended:
+- **D-A21.1:** data path D3 option A (stream `DDAD.tar` through a resumable filter; keep only
+  `CAMERA_01`, LiDAR, calibration and scene JSON of the 50 val scenes = test and 40 stratified
+  train scenes = development); D1 (MoGe DDAD subset, DIMED DDAD per-image results) and D2
+  (`gt_val.zip`) downloads approved.
+- **D-A21.2:** model outputs stored as float16 full-resolution depth (≈ 230 GB on E:); departs from
+  D-A7 (float32) for E3 only.
+- **D-A21.3:** first-pass variants of plan Section 5 (UniDepthV2-L ± K, Depth Pro ± f, MoGe-2-L ±
+  fov, DA-V2 Metric VKITTI Small); the other DIMED architectures as a second pass after a
+  weight-size and environment report.
+- **D-A21.4:** evaluation range 1 < gt < 80 m, clip [1, 80] primary; ≤ 200 m as sensitivity.
+- **D-A21.5:** primary failure label AbsRel > per-variant 80th percentile of raw AbsRel on the
+  development scenes; τ = 0.10, 0.15 and δ1 < 0.5 descriptive.
+- **D-A21.6:** decision rules C1–C4 of plan Section 7 as written; they are fixed from now on and
+  are copied unchanged into the frozen config `configs/experiments/e3_ddad_v1.yaml`.
+- **D-A21.7:** E3D-1 tolerance: identical valid-pixel sets on ≥ 99.9 % of the pixels of every
+  frame and max |Δdepth| ≤ 1 cm against the official `gt_val.zip`.
+- Still needing separate approval: GPU inference (E3D-0 and E3D-2), the pre-registration of the
+  test run, any commit ("提交") and any deletion of caches.
+
+Check against `docs/research_statement.md` (D-A19a): serves the core question; C1 and C2 serve
+sub-question 1 (reliability), the atlas and C3 sub-question 2 (operational boundaries), C4
+sub-question 3 (standards). Not off the main line. G4 (D-A19d) is done
+(`docs/g4_related_work.md`, 2611.13769 read in full on 2026-12-12), so novelty claims follow its
+Section 7.
+- **D-A21 addendum (2026-12-12, user replies in the E3-DDAD thread, after the download facts below and
+  before any DDAD image or result was looked at):**
+  - Facts that forced the change [verified 2026-12-12]: the TRI S3 server delivers about 4 MB/s per
+    connection (about 8 MB/s with 4), so streaming the whole 275 GB tar (option A) would take about 19 h;
+    the tar stores each scene's directories contiguously, so a header-only byte index
+    (`scripts/index_ddad_tar.py`, 119,255 members, all chunk walks contiguous) allows Range downloads of the
+    kept directories only; `ddad.json` gives train = scenes 000000–000149, val = 000150–000199; DDAD
+    publishes no per-scene location label (not in `ddad.json`, not in the scene JSON, none found online).
+  - **D-A21.1 revised:** download by Range requests (option C') of `CAMERA_01`, LiDAR, calibration and
+    scene JSON of the 50 val scenes (test) and **75** train scenes (development; the user asked for 75+
+    instead of 40), about 69 GB (`scripts/fetch_ddad_ranges.py`).
+  - **Development scenes:** `random.Random(20261208)` sample of 75 of the 150 train scenes, stratified
+    by scene length (52 long, 23 short; proportional), chosen from scene ids and image counts only;
+    list in `configs/datasets/ddad_e3_scenes.yaml`. Location stratification (plan Section 3) is dropped.
+  - **Location breakdown:** the "always reported per-location breakdown" of plan 6.4 is replaced by a
+    descriptive breakdown by inferred groups (labelled as inferred). DDAD gives no regional
+    operational-boundary claim. C1–C4 rules are unchanged (none uses location).
+  - **E3D-0 GPU inference approved** (config `configs/experiments/e3d0_dimed_ddad.yaml`; same pass criteria
+    as E2-0).
+  - Disk consequence [inferred]: with 75 development scenes, float16 outputs of 7 variants for about
+    10,700 frames take about 350 GB instead of 230 GB.
