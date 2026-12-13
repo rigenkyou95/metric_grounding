@@ -70,9 +70,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", default=None, help="comma-separated subset of evaluation run names")
     ap.add_argument("--name", default="e2_0_dimed_repro")
+    ap.add_argument("--config", default=str(CONFIG),
+                    help="experiment config (default: E2-0 KITTI; E3D-0 uses e3d0_dimed_ddad.yaml)")
     a = ap.parse_args()
 
-    cfg = load_yaml(CONFIG)
+    cfg = load_yaml(a.config)
     paths = load_yaml(REPO / "configs" / "paths.yaml")
     e = paths["e2_0"]
     src = cfg["sources"]
@@ -88,10 +90,12 @@ def main() -> int:
              "moge": check_repo(e["moge_repo"], src["moge_commit"]),
              "unidepth": check_repo(e["unidepth_repo"], src["unidepth_commit"]),
              "ml-depth-pro": check_repo(e["depth_pro_repo"], src["depth_pro_commit"])}
-    zip_sha = sha256_file(e["moge_eval_kitti_zip"])
+    dataset = src.get("dataset", "KITTI")                     # MoGe benchmark name (E2-0: KITTI)
+    zip_path = src["moge_eval_dataset"].get("local_zip", e["moge_eval_kitti_zip"])
+    zip_sha = sha256_file(zip_path)
     if zip_sha != src["moge_eval_dataset"]["sha256"]:
-        raise SystemExit(f"KITTI.zip sha256 {zip_sha} != config")
-    kitti = Path(e["moge_eval_data_root"]) / "eval" / "KITTI"
+        raise SystemExit(f"{dataset}.zip sha256 {zip_sha} != config")
+    kitti = Path(e["moge_eval_data_root"]) / "eval" / dataset
     frames = (kitti / ".index.txt").read_text(encoding="utf-8").split()
     if len(frames) != src["n_images"]:
         raise SystemExit(f"{len(frames)} images in .index.txt, expected {src['n_images']}")
@@ -120,7 +124,7 @@ def main() -> int:
     for x in evals:
         cmd = [sys.executable, "scripts/eval_depth.py",
                "--baseline", adapter_path(x),
-               "--config", "configs/metric_depth_only.json", "--only", "KITTI",
+               "--config", "configs/metric_depth_only.json", "--only", dataset,
                "--output_dir", str(run_dir / x["run"])]
         if x["with_k"]:
             cmd.append("--with_intrinsics")

@@ -41,6 +41,7 @@ def main() -> int:
     if in_manifest["status"] != "completed":
         raise SystemExit(f"input run status {in_manifest['status']}")
     cfg = in_manifest["config"]               # the config the run used
+    ds = cfg["sources"].get("dataset", "KITTI")   # MoGe benchmark name (E2-0: KITTI; E3D-0: DDAD)
     ref_root = Path(paths["e2_0"]["dimed_results"])
     all_runs = in_manifest["extra"]["evaluations_run"]
     runs = [r for r in all_runs if r in cfg["reference_table_f2"]]          # pass criteria apply
@@ -49,14 +50,14 @@ def main() -> int:
     # provenance: the consumed files must match the hashes the input run recorded
     consumed = {}
     for r in all_runs:
-        rel = f"{r}/samples/KITTI.jsonl"
+        rel = f"{r}/samples/{ds}.jsonl"
         h = sha256_file(in_dir / rel)
         if in_manifest["outputs_sha256"].get(rel) != h:
             raise SystemExit(f"hash mismatch for {rel}")
         consumed[f"input_run/{rel}"] = h
         ref_run = r if r in runs else next((x.get("fp32_reference") for x in cfg["evaluations"] if x["run"] == r), None)
         if ref_run:
-            consumed[f"dimed_results/{ref_run}/KITTI.jsonl"] = sha256_file(ref_root / ref_run / "KITTI.jsonl")
+            consumed[f"dimed_results/{ref_run}/{ds}.jsonl"] = sha256_file(ref_root / ref_run / f"{ds}.jsonl")
 
     run_dir = make_run_dir(REPO / paths["outputs_root"], a.name)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
@@ -72,7 +73,7 @@ def main() -> int:
     tol = cfg["tolerance"]
     summary, rows = {}, []
     for r in runs:
-        ours, ref = load_run(in_dir, r), read_jsonl(ref_root / r / "KITTI.jsonl")
+        ours, ref = load_run(in_dir, r, ds), read_jsonl(ref_root / r / f"{ds}.jsonl")
         out = check(ours, ref, cfg["reference_table_f2"][r], tol["table_abs_diff_max"], tol["per_image_dlns_p99_max"])
         summary[r] = out
         for o, f in pair_records(ours, ref):
@@ -86,11 +87,11 @@ def main() -> int:
     fp32_ref = {x["run"]: x.get("fp32_reference") for x in cfg["evaluations"]}
     summary["descriptive"] = {}
     for r in descriptive:
-        ours = load_run(in_dir, r)
+        ours = load_run(in_dir, r, ds)
         summary["descriptive"][r] = summarize(ours)
         ref_run = fp32_ref.get(r)
         if ref_run:   # precision sensitivity: same model, DIMED fp32 per-image results as reference
-            out = check(ours, read_jsonl(ref_root / ref_run / "KITTI.jsonl"), cfg["reference_table_f2"][ref_run],
+            out = check(ours, read_jsonl(ref_root / ref_run / f"{ds}.jsonl"), cfg["reference_table_f2"][ref_run],
                         tol["table_abs_diff_max"], tol["per_image_dlns_p99_max"])
             summary["descriptive"][r] = {**out["ours"], "vs_dimed_fp32": ref_run,
                                          "diff_vs_table": out["diff_vs_table"], "per_image": out["per_image"]}

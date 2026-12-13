@@ -1,0 +1,70 @@
+# E3D-0: reproduce arXiv 2611.20518 (DIMED) Table F.5 on the MoGe DDAD benchmark (1,000 val images, 1400x700
+# views from CAMERA_01/05/06/09; ego vehicle cropped out per the dataset card), with the E2-0 pipeline.
+# Gate before any E3-DDAD signal (docs/e3/e3_ddad_plan.md Section 4, decision D-A21). Fixed before any run.
+# Same protocol and pass criteria as E2-0 (configs/experiments/e2_0_dimed_repro.yaml), dataset changed only.
+# This is an evaluation entry point (DIMED design: inference and scoring in one process).
+
+name: e3d0_dimed_ddad
+version: 1
+
+sources:                       # verified 2026-12-12
+  dataset: DDAD
+  dimed_commit: 1aa54d8879ffeb6a91ebb7ca55645b1226f9721c
+  moge_commit: 74fbce054ebed49800de42d0ad0e83495065719a
+  unidepth_commit: 8d8cfe4c7ee15297099983607febf0d4f32eb3d6
+  depth_pro_commit: 9e65e4dbe9568d23c546fcec53302b10445e109e
+  moge_eval_dataset: {hf_repo: Ruicheng/monocular-geometry-evaluation, revision: 574610d77c0cc14d911a1ff46ec529ba934c8960,
+                      file: DDAD.zip, bytes: 596996821, local_zip: "E:/research/datasets/moge_eval/DDAD.zip",
+                      sha256: 4c02d129bc6bab82a3cdc523a3766746ec4baa0c0bb29389ef3ac77cf4be8392}
+  dimed_results: {hf_repo: hljiang/DIMED, revision: 4e0fb8cb6f5b54ff21c3d92fbbaa3e3c1471870c,
+                  sha256_list: "E:/research/datasets/dimed_results/SHA256SUMS_DDAD.txt"}
+  n_images: 1000
+
+weights:                        # keys of configs/paths.yaml fm_weights; same HF revisions as DIMED (HF HEAD on 2026-12-11)
+  moge2: moge2_vitl
+  unidepth_v2: unidepth_v2_vitl
+  depth_pro: depth_pro
+  da_v2_metric: dav2_metric_vkitti_vits    # descriptive row only (E1 model; not in 2611.20518)
+
+# One entry per model evaluation; adapter arguments exactly as DIMED eval/run.sh (defaults otherwise:
+# MoGe-2 fp32, resolution_level 9; UniDepthV2 resolution_level 9; Depth Pro fp32).
+evaluations:
+  - {run: moge2,             adapter: moge,        with_k: false, args: [--version, v2]}
+  - {run: moge2_withK,       adapter: moge,        with_k: true,  args: [--version, v2]}
+  - {run: unidepth_v2,       adapter: unidepth_v2, with_k: false, args: []}
+  - {run: unidepth_v2_withK, adapter: unidepth_v2, with_k: true,  args: []}
+  - {run: depth_pro,         adapter: depth_pro,   with_k: false, args: []}
+  - {run: depth_pro_withK,   adapter: depth_pro,   with_k: true,  args: []}
+  # Descriptive row, no reference, no pass criterion (added 2026-12-11 before any run of it):
+  # E1's DA-V2 Metric (VKITTI Small); MoGe's own adapter with only the checkpoint path made an option.
+  # The model takes no intrinsics, so only the w/o K condition exists.
+  - {run: da_v2_metric_vkitti_vits, adapter: da_v2_metric, adapter_path: scripts/e2_0_adapters/da_v2_metric.py,
+     with_k: false, args: [--backbone, vits, --domain, outdoor]}
+  # E1-wrapper rows (descriptive, added 2026-12-11 before any run of them): our E1 inference wrappers
+  # (src/metric_grounding/models/fm_*.py, E1 settings: MoGe-2 and Depth Pro fp16, UniDepthV2 without
+  # resolution_level, uint8 input) on the same views; compared per image with DIMED's results of that model.
+  - {run: e1w_moge2,             adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, moge2_vitl],       weights_key: moge2_vitl,       fp32_reference: moge2}
+  - {run: e1w_moge2_withK,       adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, moge2_vitl],       weights_key: moge2_vitl,       fp32_reference: moge2_withK}
+  - {run: e1w_unidepth_v2,       adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, unidepth_v2_vitl], weights_key: unidepth_v2_vitl, fp32_reference: unidepth_v2}
+  - {run: e1w_unidepth_v2_withK, adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, unidepth_v2_vitl], weights_key: unidepth_v2_vitl, fp32_reference: unidepth_v2_withK}
+  - {run: e1w_depth_pro,         adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: false, args: [--model, depth_pro],        weights_key: depth_pro,        fp32_reference: depth_pro}
+  - {run: e1w_depth_pro_withK,   adapter: e1_wrappers, adapter_path: scripts/e2_0_adapters/e1_wrappers.py, with_k: true,  args: [--model, depth_pro],        weights_key: depth_pro,        fp32_reference: depth_pro_withK}
+
+# Table F.2 (arXiv 2611.20518v1), KITTI, 652 images; equal to the released results.json (checked 2026-12-11).
+# Table F.5 (arXiv 2611.20518v1), DDAD, 1,000 images. Values from the released results.json (DDAD entry) of each
+# run; the biases equal Table F.5 as read on 2026-12-10 (docs/literature/lit_scan_20261210.md 1.1). The key keeps the
+# E2-0 schema name (compare_e2_0_dimed.py reads it).
+reference_table_f2:
+  moge2:             {delta1: 0.730, rel: 0.157, bias: -0.056, dispersion: 0.158, abs_err: 0.122}
+  moge2_withK:       {delta1: 0.858, rel: 0.130, bias: 0.013,  dispersion: 0.074, abs_err: 0.057}
+  unidepth_v2:       {delta1: 0.777, rel: 0.183, bias: -0.061, dispersion: 0.137, abs_err: 0.129}
+  unidepth_v2_withK: {delta1: 0.895, rel: 0.140, bias: -0.073, dispersion: 0.056, abs_err: 0.078}
+  depth_pro:         {delta1: 0.351, rel: 0.334, bias: -0.391, dispersion: 0.360, abs_err: 0.400}
+  depth_pro_withK:   {delta1: 0.411, rel: 0.323, bias: -0.375, dispersion: 0.390, abs_err: 0.384}
+
+# Pass criteria (E2-0 values, unchanged), per model evaluation, all must hold:
+tolerance:
+  table_abs_diff_max: 0.003          # |ours - Table F.5| for delta1, rel, bias, dispersion, abs_err
+  per_image_dlns_p99_max: 0.01       # 99th percentile over 1,000 images of |ln s*_ours - ln s*_DIMED|
+# Reported, not pass criteria: identical per-image n_pix, max |d ln s*|, per-image delta1 / rel diffs;
+# E1-wrapper and DA-V2 rows (descriptive). Fail of any pass row -> stop E3-DDAD before E3D-2 and report.
