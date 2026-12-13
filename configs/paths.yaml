@@ -57,3 +57,11 @@ e2_0:                             # E2-0 reproduction of arXiv 2611.20518 (confi
   moge_eval_kitti_zip: "E:/research/datasets/moge_eval/KITTI.zip"
   dimed_results: "E:/research/datasets/dimed_results/results/main"
   kitti_depth_annotated_zip: "E:/research/datasets/kitti_depth_annotated/data_depth_annotated.zip"
+
+e3_ddad:                          # E3-DDAD (docs/e3/e3_ddad_plan.md, D-A21); data on E: (D-A18.6)
+  ddad_root: "E:/research/datasets/ddad"                    # filtered extraction of DDAD.tar + fetch state/log
+  tar_url: "https://tri-ml-public.s3.amazonaws.com/github/DDAD/datasets/DDAD.tar"
+  tar_bytes: 275266242560                                   # HTTP Content-Length, checked 2026-12-12
+  tar_md5: "c0da97967f76da80f86d6f97d0d98904"               # TRI-ML/DDAD README @ 0c3f814
+  gt_val_zip: "E:/research/datasets/ddad/official/gt_val.zip"   # official front-camera val GT (E3D-1 check only)
+  moge_eval_ddad_zip: "E:/research/datasets/moge_eval/DDAD.zip" # MoGe benchmark DDAD subset (E3D-0)
