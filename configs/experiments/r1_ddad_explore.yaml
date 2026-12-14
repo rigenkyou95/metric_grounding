@@ -1,0 +1,140 @@
+# R1: exploratory monitorability / trust-boundary analysis on the DDAD development scenes
+# (decision D-A23, plan docs/r1/r1_ddad_plan.md). Exploratory (D-A23.4): not frozen, not a
+# pre-registration; every run and every change is listed in docs/r1/r1_dev_log.md.
+
+name: r1_ddad_explore
+plan: docs/r1/r1_ddad_plan.md
+dev_log: docs/r1/r1_dev_log.md
+
+inputs:                 # existing E3-DDAD development runs (relative to the repository root)
+  frames_run: outputs/20261213-004712_ddad_frames_prelim
+  gt_run: outputs/20261213-004722_ddad_gt_prelim
+  eval_run: outputs/20261213-154735_e3_ddad_eval_dev_prelim
+  signals_run: outputs/20261213-155819_e3_ddad_signals_dev_prelim
+  e3_constants: configs/experiments/e3_ddad_v1_constants.json
+  inference_runs:
+    unidepth_v2_vitl_K: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+    unidepth_v2_vitl_none: outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev
+    depth_pro_K: outputs/20261213-061115_e3_ddad_depth_pro_K_dev
+    moge2_vitl_K: outputs/20261213-091812_e3_ddad_moge2_vitl_K_dev
+    dav2_metric_vkitti_vits_none: outputs/20261213-104641_e3_ddad_dav2_metric_vkitti_vits_none_dev
+    depth_pro_none: outputs/20261213-114124_e3_ddad_depth_pro_none_dev
+    moge2_vitl_none: outputs/20261213-140425_e3_ddad_moge2_vitl_none_dev
+
+inputs_test:            # plan step E (descriptive look at the DDAD test scenes, after the v2 list is committed);
+                        # E3-DDAD official test runs at ed1b8ef; frames_run, gt_run, e3_constants as above
+  eval_run: outputs/20261214-151723_e3_ddad_eval_test
+  signals_run: outputs/20261214-152010_e3_ddad_signals_test
+  inference_runs:
+    unidepth_v2_vitl_K: outputs/20261214-094004_e3_ddad_unidepth_v2_vitl_K_test
+    unidepth_v2_vitl_none: outputs/20261214-101712_e3_ddad_unidepth_v2_vitl_none_test
+    depth_pro_K: outputs/20261214-105431_e3_ddad_depth_pro_K_test
+    moge2_vitl_K: outputs/20261214-121302_e3_ddad_moge2_vitl_K_test
+    dav2_metric_vkitti_vits_none: outputs/20261214-125057_e3_ddad_dav2_metric_vkitti_vits_none_test
+    depth_pro_none: outputs/20261214-131959_e3_ddad_depth_pro_none_test
+    moge2_vitl_none: outputs/20261214-143852_e3_ddad_moge2_vitl_none_test
+
+step_e:                 # test-role gate (utils/r1_inputs.gate_test -> utils/prereg.check_preregistration)
+  preregistration: docs/r1/r1_v2_hypotheses.md
+
+# development mean AbsRel (r80, raw) per variant, from outputs/20261215-020630_r1_ddad_analysis_dev
+# summary.json; fixes "better" committee members and the pair-law accuracy ratio for every role
+# (a development run checks that it reproduces these values)
+dev_mean_abs_rel:
+  unidepth_v2_vitl_K: 0.06976953157243254
+  unidepth_v2_vitl_none: 0.11445378492314827
+  depth_pro_K: 0.17240221474708262
+  depth_pro_none: 0.2362195709393235
+  moge2_vitl_K: 0.15186874919372045
+  moge2_vitl_none: 0.2627822599476419
+  dav2_metric_vkitti_vits_none: 0.17511804306605777
+
+architectures:          # variant -> architecture (S3 excludes the target's own architecture, as E3)
+  unidepth_v2_vitl_K: unidepth
+  unidepth_v2_vitl_none: unidepth
+  depth_pro_K: depth_pro
+  depth_pro_none: depth_pro
+  moge2_vitl_K: moge
+  moge2_vitl_none: moge
+  dav2_metric_vkitti_vits_none: dav2
+
+options:                # plan Section 7 item 4, user decision 2026-12-15
+  o1_sigma_pixel_spearman: true   # UniDepthV2 sigma vs pixel error (step A columns, analysis sigma_check.csv)
+  o2_uncalibrated_s1: false
+
+decomposition:          # step A (evaluation side)
+  ranges:
+    r80: {lo: 1.0, hi: 80.0, hi_inclusive: false, bands: [[1, 10], [10, 20], [20, 40], [40, 80]]}
+    r200: {lo: 1.0, hi: 200.0, hi_inclusive: true, bands: [[1, 10], [10, 20], [20, 40], [40, 80], [80, 200]]}
+  min_band_px: 20
+  min_valid_pixels: 50
+  t0_tolerance: 1.0e-9  # recomputed E3 columns vs the E3 eval run
+
+labels:                 # failure labels (range r80); q80 = frozen tau_q80 of e3_ddad_v1_constants.json
+  q80: {metric: abs_rel, above: tau_q80}
+  abs015: {metric: abs_rel, above: 0.15}
+  d1_05: {metric: delta1, below: 0.5}
+  abs010: {metric: abs_rel, above: 0.10, descriptive: true}
+  unstable_min_frac: 0.05     # < 5 % positives or negatives: reported, not interpreted (V0 rule)
+  ci_labels: [q80, abs015]    # bootstrap CIs only for these (cost)
+
+failure_types:
+  min_type_frames: 30         # per-type AUROC only when the type has >= 30 frames
+  global_types: [scale, affine]
+
+conditions:             # deployment-consistent rows (plan Section 1)
+  cal:                  # calibration known (K, H, pitch)
+    rows: [unidepth_v2_vitl_K, depth_pro_K, moge2_vitl_K, dav2_metric_vkitti_vits_none]
+    best: unidepth_v2_vitl_K          # lowest dev mean AbsRel r80 among the rows (dev log table)
+    signals: [s1, s3, s7, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  uncal:                # no calibration: only these models and model-only signals
+    rows: [unidepth_v2_vitl_none, depth_pro_none, moge2_vitl_none, dav2_metric_vkitti_vits_none]
+    best: unidepth_v2_vitl_none
+    signals: [s3u, s6p, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  e3_style:             # descriptive contrast: uncalibrated models monitored with calibration-based signals (E3 rows)
+    rows: [unidepth_v2_vitl_none, depth_pro_none, moge2_vitl_none]
+    signals: [s1, s3, s6, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  combo: "LOSO logistic regression (l2 = 1) over every signal of the condition that is finite on the row"
+
+committees:             # Q4 ablation (target's own architecture always excluded); each with stats abs, scale, struct
+  frozen: "S3_REP of E3: unidepth_v2_vitl_K, depth_pro_K, moge2_vitl_K, dav2_metric_vkitti_vits_none"
+  uncal: "unidepth_v2_vitl_none, depth_pro_none, moge2_vitl_none, dav2_metric_vkitti_vits_none"
+  all_other: "every variant of the other architectures"
+  better: "variants of the other architectures with lower dev mean AbsRel (r80) than the target"
+  loo: "frozen minus one architecture"
+  ref_cal: "unidepth_v2_vitl_K only (targets of other architectures)"
+  s7: "the other camera variant of the target's own architecture"
+  stats: {abs: "median |r| (S3)", scale: "|median r|", struct: "median |r - median r|"}
+
+scene:                  # Q5
+  first_n: [1, 5, 10]
+  scene_fail_frac: 0.5        # scene label: failure fraction of the remaining frames >= 0.5
+  rules: [frame, scene_first_n, cumulative]   # cumulative = causal running median of the signal within the scene
+  signals: [combo, s3, s3u, s1, b1_flip_median]
+
+stats:
+  resamples: 2000
+  seed: 20261208
+  l2: 1.0
+  crc: {alpha: 0.05, folds: 5, repeats: 20, seed: 20261208}
+
+diagnostics:            # added 2026-12-15 AFTER the first step C results (dev log choice 5); descriptive only,
+                        # does not change any kill check
+  committee_signals: [s3, s3u, s6p, s7]   # dropped for the "combo without committee signals" row
+  bias_labels: [q80, abs015]
+  # single-reference law (dev log choice 6, also added after the first results): AUROC of the disagreement
+  # with one reference model, for all 42 ordered pairs, against the accuracy ratio dev_mean(ref) / dev_mean(target)
+  pair_labels: [q80, abs015]
+  pair_ci_labels: [q80]
+  ratio_bins: [0.5, 1.0]        # bins: < 0.5, [0.5, 1.0), >= 1.0
+  auroc_good: 0.80
+  auroc_null: 0.55
+
+kill:                   # plan Section 4 (T1 / T1' / T2); evaluated and reported by the analysis script
+  t1_rows: [unidepth_v2_vitl_K, depth_pro_K, moge2_vitl_K]
+  t1_rate_below: 0.05
+  t1p_cal_rate_below: 0.05
+  t1p_auroc: 0.70
+  t1p_ci_lo: 0.60
+  t1p_labels: [q80, abs015]
+  t2_delta: 0.10
