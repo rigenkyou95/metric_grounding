@@ -6,20 +6,27 @@
 
 Working title: **Geometry-Grounded Metric Scale for Monocular Driving Video.**
 
-Core research question (current formulation, may be revised by evidence):
+Core question of the PhD (anchor since 2026-12-11, `docs/research_statement.md`, D-A19):
 
-> In driving scenes where monocular depth models (relative or metric foundation models) have
-> systematic metric-scale errors, can explicit road geometry provide information they lack,
-> and how should the two be combined in a principled, reliability-aware way?
+> When does a monocular-camera AI system have enough confidence to support real use in the
+> physical world? (sub-questions: reliability, operational boundaries, standards)
+
+Current working hypothesis (not a result): **geometry as a verifier, not a corrector**. Without
+ground truth at test time, can independent geometric and consistency signals tell whether a
+monocular metric-depth estimate can be trusted, with statistically valid guarantees?
+
+Earlier formulation (Phase 0 to Blueprint A, kept for context): can explicit road geometry
+provide metric-scale information that monocular depth models lack, and how should the two be
+combined?
 
 Long-term goal: a top-venue (CVPR/ICCV/ECCV-level) paper. Therefore **correctness and
 traceability of every number matter more than speed or code volume.**
 
-Completed: Phase 0 (reproduction) and E1 (headroom and alignment-model study on KITTI).
-Current stage: **A — Blueprint A**, a training-free, online, probabilistic self-calibration of
-the depth model's scale/shift and the camera-to-road geometry (see Section 7 and
-`docs/blueprint_a_plan.md` v2). Only what Section 7 lists as existing is implemented.
-Do not assume later work items exist.
+Completed: Phase 0 (reproduction), E1 (headroom and alignment-model study on KITTI),
+Blueprint A (closed and frozen, D-A17), E2-0 (DIMED protocol reproduction), V0 (verifier gate,
+NO_GO) and G4 (literature check). Current stage: **E3-DDAD**, failure predictability of metric
+foundation models on DDAD (see Section 7 and `docs/e3/e3_ddad_plan.md`). Only what Section 7
+lists as existing is implemented. Do not assume later work items exist.
 
 ## 2. Communication and working rules
 
@@ -121,8 +128,14 @@ baseline in new work:
 
 ## 4. Environment
 
-- **Windows 11** (build 26200; Python reports it as "Windows-10"), CMD/PowerShell.
-  GPU **single NVIDIA RTX 4070 (12 GB)**, driver 621.01 (verified 2026-11-24).
+- **Windows 11** (build 26200; Python reports it as "Windows-10"). The user works in **cmd**
+  (not PowerShell): give cmd-compatible commands.
+  GPU **single NVIDIA RTX 4070 (12 GB)**, driver 621.01 (verified 2026-11-24). System memory
+  16 GB: a CPU evaluation running in parallel with GPU work (e.g. optical flow) has caused CUDA
+  OOM; do not run them in parallel.
+- Disk: all research data, caches and new environments go on **E:**; D: is only for paper
+  writing material (the existing `D:\venvs\*` stay where they are). No external disk before
+  April 2027 (D-A18.6); deleting any cache needs the user's separate approval.
 - Legacy venv (frozen reference, **do not modify**): `D:\venvs\dl` — Python 3.10.11,
   torch 2.2.2+cu121, CUDA 12.1, cuDNN 8801, numpy 1.26.4. It has both opencv-python 4.7.0.72
   and opencv-python-headless 4.11.0.86 installed; cv2 4.11.0 is the one imported.
@@ -132,8 +145,12 @@ baseline in new work:
     version is decided empirically by comparing segmentation masks with the stored masks.
     OpenCV pinned to opencv-python-headless 4.11.0.86 (2026-12-04: re-run masks bitwise
     identical to the reference for all 601 frames).
+    Locked since the Blueprint A freeze (`env/mg-repro.lock`); not modified.
   - `mg-fm` (`D:\venvs\mg-fm`): metric foundation models (torch 2.5.1+cu124); kept separate
     from `mg-repro`.
+  - `mg-dimed` (`E:\venvs\mg-dimed`): DIMED (arXiv 2611.20518) pipeline for E2-0 / E3D-0
+    (Python 3.10.11, torch 2.9.1+cu128; `docs/envs/mg-dimed.freeze.txt`,
+    `docs/envs/build_mg-dimed.sh`).
 - Design all experiments for one 12 GB GPU: batch size 1 inference is fine; avoid full
   dataset training unless approved.
 - Use `pathlib` everywhere; no hard-coded absolute paths in code — paths go in config files.
@@ -229,6 +246,29 @@ baseline in new work:
 - Every method entry point runs under the GT guard, which must refuse Velodyne, OXTS and GT
   files (the `--odo` exception above opens OXTS speed only).
 
+### 6.2 E3-DDAD additions (D-A21, D-A22)
+
+- Data: DDAD front camera (`CAMERA_01`) only, Range-downloaded to `E:/research/datasets/ddad`
+  (`configs/paths.yaml`, key `e3_ddad`).
+- Splits: **test** = the 50 official val scenes (000150–000199); **development** = 75 train
+  scenes, a seeded random sample stratified by length (`configs/datasets/ddad_e3_scenes.yaml`).
+  DDAD has no per-scene location label; location breakdowns are descriptive and labelled as
+  inferred.
+- Evaluation: 1 < gt < 80 m with clip [1, 80] is primary, ≤ 200 m is a sensitivity row. Primary
+  failure label: AbsRel above the per-variant 80th percentile of raw AbsRel on the development
+  scenes; τ = 0.10, 0.15 and δ1 < 0.5 are descriptive.
+- Claims C1–C4 and the kill rule are fixed in `configs/experiments/e3_ddad_v1.yaml` (frozen,
+  constants in `e3_ddad_v1_constants.json`) and pre-registered in
+  `docs/e3/e3_ddad_preregistration.md`. A change makes `e3_ddad_v2`, and every version run on
+  test scenes is reported.
+- Every `--role test` entry point calls `utils/prereg.py`, which refuses to start unless the
+  pre-registration is committed, the config hash matches and the **working tree is clean**.
+  While a test pipeline is running, do not modify tracked files (including this file): later
+  stages would refuse to start.
+- Method-side DDAD entry points run under the GT guard with the lists of
+  `data/ddad_guard.py` (LiDAR, scene JSON / poses, `ddad.json`, official `gt_val`, evaluation
+  runs). Development runs and choices are logged in `docs/e3/e3_ddad_dev_log.md`.
+
 ## 7. Stages
 
 ### Completed
@@ -240,10 +280,34 @@ baseline in new work:
   `docs/e1_crop_ablation.md`, `docs/e1_5_6_results.md`; official records are clean re-runs
   (latest commit f9ea919). Key facts carried into stage A are listed in
   `docs/blueprint_a_plan.md` Section 1 (F1–F4).
+- **Blueprint A** (T0–T9 and the metric-FM road-scale check D-A16b): closed and frozen, see
+  "Blueprint A freeze" below. Results `docs/blueprint_a_t*_results.md`,
+  `docs/fm_road_scale_check_results.md`; overview `docs/summary_20261210.md`.
+- **E2-0** (reproduce arXiv 2611.20518 Table F.2 on KITTI): passed; `docs/e2_0_results.md`,
+  official record 75dd2d9. Finding: our E1 UniDepthV2 wrapper leaves `resolution_level` unset.
+- **V0** (geometry-as-verifier gate on KITTI development drives, D-A20): **NO_GO** (S1 AUROC
+  0.629, CI contains 0.5); `docs/v0_verifier_gate_results.md`, commits cdf1695 / 29bd510.
+- **G4** (uncertainty, failure prediction, runtime monitoring, conformal prediction for
+  monocular depth): `docs/g4_related_work.md` (9245e49, f14d4ae). Novelty claims follow its
+  Section 7.
 
-### Current stage: A (Blueprint A)
-- Plan: `docs/blueprint_a_plan.md` v2 (accepted 2026-12-08); decisions D-A1–D-A8 in
-  `docs/decisions.md`. Work items T0–T11 (plan Section 8) each run in their own thread.
+### Current stage: E3-DDAD (failure predictability)
+- Plan `docs/e3/e3_ddad_plan.md` (D-A21 and addendum), frozen config and pre-registration
+  (D-A22), rules in Section 6.2.
+- Done: data acquisition (0cf30c9); E3D-0 DIMED reproduction on the MoGe DDAD subset (76c2364);
+  E3D-1 LiDAR GT matches the official `gt_val` (979a249); development inference, signals and
+  analysis (996b1fa); freeze and pre-registration (ed1b8ef).
+- Test run (single, at ed1b8ef, finished 2026-12-14): C1 **HOLDS**, C2 **CONTRADICTED**,
+  C3 **FAILS**, C4 **FAILS**; kill not triggered. `docs/e3/e3_ddad_results.md` (c4af0c8), analysis
+  `outputs/20261214-231017_e3_ddad_test_analysis`.
+- Variants: UniDepthV2-L ± K, Depth Pro ± f, MoGe-2-L ± fov, DA-V2 Metric VKITTI Small.
+- Next stages (E2-1 to E2-3, further E3 datasets KITTI / nuScenes / AV2, CVPR 2028 decision in
+  mid-February) are defined in `docs/glossary.md` and `docs/replanning_blueprint_a.md`; they are
+  plans, not decisions.
+
+### Blueprint A (closed; rules kept for its frozen files)
+- Plan: `docs/blueprint_a_plan.md` v2 (accepted 2026-12-08); decisions D-A1–D-A18 in
+  `docs/decisions.md`. Work items T0–T9 each ran in their own thread.
 - Several threads share one working tree: each thread changes only the files of its own work
   item.
 - Gates:
@@ -311,9 +375,11 @@ directory, the SHA256 of that run's `manifest.json`, and a SHA256 list of the co
 (`input_sha256.json`). Evaluation entry points refuse inputs whose hashes do not match.
 
 Official results are re-run on a clean commit; runs on a dirty tree are preliminary.
-Nothing is committed without the user's explicit "提交".
+Nothing is committed without the user's explicit "提交" (exception: commits that only update
+result-path records in docs need no separate confirmation). `git push` is run by the user in
+cmd; Claude does not push. Remote: private GitHub repository `rigenkyou95/metric_grounding`.
 
-## 9. Repository layout (existing; stage A adds the items marked "A")
+## 9. Repository layout (existing; "A" = Blueprint A, frozen; "E3" = E2-0 / V0 / E3 additions)
 
 ```
 metric_grounding/
@@ -322,17 +388,25 @@ metric_grounding/
   configs/
     protocols/        # frozen protocols, e.g. iet_kitti_v1.yaml
     methods/          # A: frozen method configs, e.g. selfcal_v1.yaml
-  docs/               # IET revised manuscript PDF, legacy_audit.md, weights.md, decision log
+    experiments/      # per-experiment configs; E3: e3_ddad_v1.yaml (frozen) + constants
+    datasets/         # E3: ddad_e3_scenes.yaml (scene split)
+  docs/               # IET revised manuscript PDF, legacy_audit.md, weights.md, decisions.md,
+                      # research_statement.md, glossary.md; e3/ (plan, dev log, pre-registration);
+                      # envs/ (environment freezes)
+  env/                # mg-repro.lock
   src/metric_grounding/
-    data/             # KITTI loaders, LiDAR projection (monodepth2); A: sequences, oxts (eval only)
+    data/             # KITTI loaders, LiDAR projection (monodepth2); A: sequences, oxts (eval only);
+                      # E3: ddad*, ddad_guard
     models/           # wrappers: segmentation (TwinLiteNet++), DA V2, metric FMs
     geometry/         # anchors, support sampling, alignment; A: plane, homography, triangulation
     flow/             # A: SEA-RAFT wrapper, sparse correspondences
     selfcal/          # A: state, measurements, iterated EKF, baselines, causal runner
     analysis/         # A: observability (Jacobian rank, Fisher information)
     legacy_v1/        # bit-compatible legacy code (candidate depth, LiDAR projection; A: HOLD)
-    eval/             # metrics, crops (garg, eigen), protocols, oracles; A: oracle plane, temporal
-    utils/            # manifest, logging, io, hashing, GT guard
+    eval/             # metrics, crops (garg, eigen), protocols, oracles; A: oracle plane, temporal;
+                      # E3: ddad_gt, dimed_compare, verifier_stats, crc
+    verify/           # E3: test-time verifier signals (S1 road inconsistency, ...)
+    utils/            # manifest, logging, io, hashing, GT guard; E3: prereg (test-run gate)
   scripts/            # entry points: run_candidates.py, run_eval.py, compare_legacy.py
   tests/              # pytest unit tests
   third_party/        # Depth-Anything-V2 (e5a2732), UniDepth, MoGe, ml-depth-pro; A: SEA-RAFT
