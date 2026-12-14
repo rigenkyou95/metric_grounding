@@ -41,7 +41,7 @@ def test_guard_blocks_lidar_and_scene_json(tmp_path):
     (sc / "scene_abc.json").write_text("{}")
     (sc / "rgb" / "CAMERA_01" / "1.png").write_bytes(b"x")
     (root / "ddad.json").write_text("{}")
-    paths = {"e3_ddad": {"gt_val_zip": str(root / "official" / "gt_val.zip"),
+    paths = {"e3_ddad": {"ddad_root": str(root), "gt_val_zip": str(root / "official" / "gt_val.zip"),
                          "moge_eval_ddad_zip": str(tmp_path / "DDAD.zip")},
              "e2_0": {"moge_eval_data_root": str(tmp_path / "moge")}, "outputs_root": str(tmp_path / "out")}
     guard = e3inf.build_guard(paths, root)

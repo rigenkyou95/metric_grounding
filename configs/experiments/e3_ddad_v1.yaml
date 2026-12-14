@@ -1,0 +1,77 @@
+# E3-DDAD v1: frozen configuration for the single test run (decision D-A22, plan docs/e3/e3_ddad_plan.md).
+# Its SHA256 is declared in docs/e3/e3_ddad_preregistration.md. Any change makes a new version
+# (e3_ddad_v2.yaml, ...); every version run on the test scenes is reported.
+
+name: e3_ddad_v1
+plan: docs/e3/e3_ddad_plan.md
+dev_log: docs/e3/e3_ddad_dev_log.md
+
+data:
+  scene_list: configs/datasets/ddad_e3_scenes.yaml        # test = 50 val scenes 000150-000199; dev = 75 train
+  camera: CAMERA_01
+  frames: "every sample of the test scenes, DGP sample order (scripts/prepare_ddad_frames.py)"
+  ground_truth: "DGP generate_depth_map replica (data/ddad.py), E3D-1 passed on all 3,950 val frames"
+
+variants:              # model_camera; weights hashes from configs/protocols/eigen_kitti_e1.yaml
+  primary: [unidepth_v2_vitl_K, unidepth_v2_vitl_none, depth_pro_K, moge2_vitl_K, dav2_metric_vkitti_vits_none]
+  descriptive: [depth_pro_none, moge2_vitl_none]
+  inference: "scripts/run_e3_ddad_inference.py: E1 wrappers, full frame, float16 depth, UniDepthV2 sigma 1/4 res, one flip pass"
+
+road_masks: "scripts/run_e3_ddad_road_masks.py: TwinLiteNet++ with the iet_kitti_v1 segmentation block"
+
+signals:               # scripts/run_e3_ddad_signals.py, method side under GroundTruthGuard
+  s1: {definition: "|log s_F1|, F1 of D-A16b, LMedS 1000 samples seed 0, min 2000 road points", stride: 3,
+       H: "calibrated CAMERA_01 extrinsic z (cam_height_m)", K: calibrated}
+  s3: {grid: "V0 grid: Garg fractions, stride 8, offset 4, clip [1, 80]",
+       others: "median over the other architectures, camera-input variant each (UniDepthV2+K, Depth Pro+f, MoGe-2+fov, DA-V2)"}
+  s2: "UniDepthV2 sigma mean / p90, full frame at full resolution; road at 1/4 resolution"
+  s5: "descriptive only, in no rule"
+  s6: "|log(f_pred / f_cal)|, variants without camera input"
+  b1: [b1_flip_median, b1_flip_p90]
+  b2: {stats: [b2_lum_mean, b2_lap_var, b2_sat_frac], direction: "b2_sign per variant from the constants file"}
+  direction: "larger = predicted failure (after the B2 sign)"
+  missing_s1: "a frame without a valid F1 plane gets the largest S1 of its row + 1 and combo probability 1 (flagged); counted and reported"
+
+protocol:              # ddad_e3_v1, scripts/run_e3_ddad_eval.py
+  name: ddad_e3_v1
+  primary_range: {gt: "1 < gt < 80", clip: [1, 80]}
+  sensitivity_range: {gt: "1 < gt <= 200", clip: [1, 200]}
+  paired_pixels: "GT valid and prediction finite and > 0 in all 7 variants"
+  min_valid_pixels: 50
+  metrics: [abs_rel, rmse, delta1, log_bias, s_star, abs_rel_oracle_s]
+
+constants:             # fixed on the development scenes (scripts/freeze_e3_ddad_dev.py)
+  file: configs/experiments/e3_ddad_v1_constants.json
+  sha256: 60aec2212f5c262baa85790621cc5ff7a864d4efff31c385b227a20bf1360c49
+  contents: "tau_q80, b2_sign, combo_s1s3 logistic (mean, std, beta), CRC thresholds (alpha 0.05), C3 r"
+
+label:
+  primary: "abs_rel (r80) > tau_q80 of the variant (development 80th percentile)"
+  descriptive: ["abs_rel > 0.10", "abs_rel > 0.15", "delta1 < 0.5"]
+  unstable_if_positive_rate_below: 0.05          # or above 0.95
+
+statistics:
+  auroc: "Mann-Whitney, average ranks"
+  bootstrap: {unit: scene, resamples: 10000, seed: 20261208, level: 0.95}
+  paired_delta: "same frames, same bootstrap resamples"
+
+rules:
+  candidates_c1: [s1, s3, combo_s1s3]
+  baselines: [b1_flip_median, b1_flip_p90, "b2:b2_lum_mean", "b2:b2_lap_var", "b2:b2_sat_frac"]
+  best_baseline: "the baseline with the highest test AUROC on that row (conservative)"
+  c1: {auroc_min: 0.70, ci_lo_min: 0.60, delta_min: 0.05, delta_ci_lo_min: 0.0, rows_min: 3,
+       holds: "one candidate meets all four on >= rows_min stable primary rows",
+       weak: "one candidate has AUROC >= auroc_min on >= rows_min stable primary rows",
+       unstable_rows: "count as not met"}
+  c2: {rows: [unidepth_v2_vitl_K, unidepth_v2_vitl_none], signal: s2_full_mean,
+       replicated: "AUROC <= 0.55 and CI hi < 0.60 on both rows",
+       contradicted: "AUROC >= 0.60 and CI lo > 0.50 on either row", otherwise: INCONCLUSIVE}
+  c3: {predictor: "r from the constants file (development)", usable_if_r_at_least: 1.0,
+       usable_auroc_min: 0.70, not_usable_auroc_max: 0.65, signal: s1,
+       holds: "prediction right on every stable primary row and >= 1 stable row on each side",
+       partial: "right on all but one stable primary row", otherwise: FAILS}
+  c4: {score: combo_s1s3, alpha: 0.05, bound: 1.0, threshold: "CRC on the development scenes (constants file)",
+       loss: "per scene: accepted and failed frames / frames", accept: "score < threshold",
+       row_holds: "test mean scene loss <= alpha, one-sided 95 % scene-bootstrap upper bound <= alpha + 0.02, and accepted fraction >= best baseline accepted fraction + 0.10 (each baseline with its own development CRC threshold)",
+       rows_min: 3, unstable_rows: "count as not met"}
+  kill: "C1 FAILS and C3 FAILS -> re-plan the verifier line before any new dataset download"

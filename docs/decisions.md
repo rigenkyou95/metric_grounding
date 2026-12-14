@@ -374,3 +374,24 @@ Section 7.
     as E2-0).
   - Disk consequence [inferred]: with 75 development scenes, float16 outputs of 7 variants for about
     10,700 frames take about 350 GB instead of 230 GB.
+
+## D-A22 E3-DDAD config freeze and pre-registration (2026-12-14, user: "按建议")
+
+Context: development analysis of E3-DDAD (`docs/e3/e3_ddad_dev_log.md`). The user accepted the four
+proposals made in the E3-DDAD thread:
+- **D-A22.1:** S1 uses H = calibrated CAMERA_01 extrinsic z. The LiDAR road plane on the development
+  scenes is ~4 % lower (oracle check, reported only).
+- **D-A22.2:** C3 rule unchanged, tested as written; the pre-registration states that the development
+  scenes already disagree with its prediction on DA-V2 and MoGe-2 + fov.
+- **D-A22.3:** C4 completed: primary score = S1+S3 logistic regression fitted on all development frames
+  (coefficients frozen); the "≥ 0.10 above the best baseline" margin is judged per primary row and C4
+  holds on ≥ 3 of 5 primary rows (aligned with C1).
+- **D-A22.4:** S5 is descriptive only.
+- Frozen config `configs/experiments/e3_ddad_v1.yaml` with constants
+  `configs/experiments/e3_ddad_v1_constants.json`; pre-registration `docs/e3/e3_ddad_preregistration.md`;
+  test entry points gated by `utils/prereg.py`.
+
+Research-statement check (D-A19a): serves the core question (when is a monocular depth output
+trustworthy) through sub-question 1 (reliability: can a GT-free signal tell failing frames apart, C1/C2)
+and sub-question 2 (operational boundary: a risk-controlled acceptance rule with a stated α, C4). C3 asks
+when geometry can serve as a verifier. On the main line.

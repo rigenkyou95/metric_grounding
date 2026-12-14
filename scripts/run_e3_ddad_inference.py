@@ -11,8 +11,9 @@ uncertainty wrapper, which gives the same depth plus sigma). Per frame:
 
 The whole run is under ``GroundTruthGuard``: DDAD LiDAR, scene JSON (datum poses), segmentation
 labels, ``ddad.json``, the official gt_val zip, the MoGe benchmark data and every ``*_ddad_gt`` run
-are unreadable. The frame list comes from ``scripts/prepare_ddad_frames.py``. Test-scene frames are
-refused until the pre-registration exists (plan Section 8).
+are unreadable. The frame list comes from ``scripts/prepare_ddad_frames.py``. Test-scene frames need
+``--preregistration``: a committed document declaring the SHA256 of ``configs/experiments/e3_ddad_v1.yaml``,
+on a clean tree (``utils/prereg.py``).
 
 Usage (mg-fm environment):
     python scripts/run_e3_ddad_inference.py --frames outputs/<run>_ddad_frames --model unidepth_v2_vitl --camera K
@@ -46,6 +47,7 @@ from metric_grounding.utils.manifest import build_manifest, finalize_manifest, m
 
 SEED = 0
 PROTOCOL = "configs/protocols/eigen_kitti_e1.yaml"     # weight hashes of the E1 models
+PREREG_CONFIG = "configs/experiments/e3_ddad_v1.yaml"
 VARIANTS = {"unidepth_v2_vitl": ("K", "none"), "depth_pro": ("K", "none"), "moge2_vitl": ("K", "none"),
             "dav2_metric_vkitti_vits": ("none",)}
 FIELDS = ["scene", "sample_idx", "time_rank", "seconds", "seconds_flip", "valid_frac", "median_depth",
@@ -78,7 +80,9 @@ def build_guard(paths: dict, root: Path) -> GroundTruthGuard:
             files += list(sc.glob("scene_*.json"))
     dirs += [root / "official", Path(paths["e2_0"]["moge_eval_data_root"]) / "eval" / "DDAD"]
     dirs += [p for p in (REPO / paths["outputs_root"]).glob("*_ddad_gt*") if p.is_dir()]
-    return GroundTruthGuard(forbidden_dirs=dirs, forbidden_files=files)
+    from metric_grounding.data.ddad_guard import ddad_guard_lists
+    d2, f2 = ddad_guard_lists(paths, REPO / paths["outputs_root"])
+    return GroundTruthGuard(forbidden_dirs=dirs + d2, forbidden_files=files + f2)
 
 
 def build_model(name: str, weights: Path):
@@ -113,11 +117,17 @@ def main() -> int:
     ap.add_argument("--role", default="development", choices=["development", "test"])
     ap.add_argument("--resume", default=None)
     ap.add_argument("--no-flip", action="store_true")
+    ap.add_argument("--preregistration", default=None, help="required with --role test")
     a = ap.parse_args()
     if a.camera not in VARIANTS[a.model]:
         raise SystemExit(f"{a.model} has no camera mode {a.camera}")
+    prereg = None
     if a.role == "test":
-        raise SystemExit("test scenes are refused before the E3-DDAD pre-registration (plan Section 8)")
+        from metric_grounding.utils.prereg import check_preregistration
+        if not a.preregistration:
+            raise SystemExit("test scenes need --preregistration (plan Section 8)")
+        prereg = {"document": a.preregistration, "config": PREREG_CONFIG,
+                  "config_sha256": check_preregistration(REPO, REPO / a.preregistration, REPO / PREREG_CONFIG)}
     paths = load_yaml(REPO / "configs" / "paths.yaml")
     root = Path(paths["e3_ddad"]["ddad_root"])
     protocol = load_yaml(REPO / PROTOCOL)
@@ -135,7 +145,7 @@ def main() -> int:
               "flip_pass": not a.no_flip, "depth_storage": "float16 npz_compressed, full resolution (D-A21.2)",
               "sigma_storage": "UniDepthV2 sigma, 1/4 resolution INTER_AREA, float16",
               "frames_run": str(fdir), "frames_csv_sha256": fman["extra"]["frames_csv_sha256"],
-              "protocol_file": PROTOCOL, "seed": SEED}
+              "protocol_file": PROTOCOL, "seed": SEED, **({"preregistration": prereg} if prereg else {})}
 
     if a.resume:
         run_dir = Path(a.resume).resolve()
