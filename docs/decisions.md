@@ -395,3 +395,33 @@ Research-statement check (D-A19a): serves the core question (when is a monocular
 trustworthy) through sub-question 1 (reliability: can a GT-free signal tell failing frames apart, C1/C2)
 and sub-question 2 (operational boundary: a risk-controlled acceptance rule with a stated α, C4). C3 asks
 when geometry can serve as a verifier. On the main line.
+
+## 2026-12-14: D-A23 direction after E3 (user, thread reply on `docs/replanning_after_e3.md` Section 8)
+
+Context: E3-DDAD test verdicts (C1 holds, C2 contradicted, C3 and C4 fail; `docs/e3/e3_ddad_results.md`)
+and the re-planning document `docs/replanning_after_e3.md` (no new experiment, no download; its
+Section 2.3 is a read-only descriptive summary of the existing test per-frame evaluation). The user
+answered all six questions as recommended except Q5 (reply: "第八节除Q5选c外其余皆按推荐进行").
+- **D-A23.1 (Q1 A):** the paper line becomes "monitorability and trust boundary of metric depth FMs"
+  (failure type × deployment condition, e.g. intrinsics given or not, decides whether failures can be
+  predicted; risk-controlled acceptance where they can). The E3 signal atlas with S3 as primary signal
+  (direction 1) and the analysis of why UniDepthV2 + K is not monitorable (direction 3) are folded into it.
+  Order: R1 (DDAD exploratory analysis, development scenes, CPU) → R2 (KITTI Eigen test pre-registered
+  confirmation) → R3 (nuScenes, decided around mid-January 2027, download and inference need separate
+  approval).
+- **D-A23.2 (Q2 A):** the first confirmatory second dataset is the KITTI Eigen test split (R2); nuScenes
+  only after R1 gives a clear rule and R2 replicates it.
+- **D-A23.3 (Q3 A):** new pre-registrations use the relative development-q80 label and an absolute
+  threshold label (AbsRel > 0.15 or δ1 < 0.5; fixed at the end of R1) side by side as primary labels.
+- **D-A23.4 (Q4 A):** every new analysis on DDAD is labelled exploratory; the E3-DDAD verdicts are not
+  changed; new claims are confirmed only on data not yet touched by these signals.
+- **D-A23.5 (Q5 C):** the target venue is not fixed now; it is decided at the mid-February 2027 E3
+  decision point.
+- **D-A23.6 (Q6 A):** no learned monitor for now; reconsidered after R2.
+- Termination conditions as in `docs/replanning_after_e3.md` Section 6 (R1-kill, R2-kill).
+
+Research-statement check (D-A19a): serves the core question. R1/R2 address sub-question 1 (reliability:
+which test-time signals predict which failure types), sub-question 2 (operational boundaries: deployment
+conditions under which gross failures occur) and sub-question 3 (standards: risk-controlled acceptance
+where failures are monitorable). The "geometry as a verifier" hypothesis is kept as one candidate
+mechanism, not as the paper's premise. Not off the main line.
