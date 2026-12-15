@@ -1,0 +1,12 @@
+# P1 sigma direction check (docs/p1/p1bc_plan.md Section 1.2; D-A20c note; D-A27.1). Descriptive only.
+r1_decomp_run: outputs/20261215-024406_r1_ddad_decomp_dev   # official R1 decomposition, DDAD dev (pairing + T0)
+variants: [unidepth_v2_vitl_none, unidepth_v2_vitl_K]
+range: r80                                                 # 1 < g < 80, clip [1, 80]
+bands: [[1, 10], [10, 20], [20, 40], [40, 80]]             # metres, on clipped gt, [a, b)
+min_px: 50                                                 # pixels per frame and per band
+sigma_cuts: [0.0, 0.5]                                     # segments: sigma <= 0, 0 < sigma <= 0.5, sigma > 0.5
+verdict_min_bands: 3                                       # plan 1.2 reading rule
+t0_tolerance: 1.0e-12
+bootstrap:
+  resamples: 10000
+  seed: 20261208

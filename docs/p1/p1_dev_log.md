@@ -41,3 +41,21 @@ evaluation package, so the guard refuses to start): an ordering dependence that 
 
 One configuration, run once; no signal, region or threshold was changed after seeing results. Gate D-A26.3 (reading B):
 failed. Results: `docs/p1/p1a_temporal_results.md`.
+
+## 3. Sigma direction check implementation (2026-12-15, plan `docs/p1/p1bc_plan.md` 1.2)
+
+Files: `src/metric_grounding/eval/sigma_direction.py`, `scripts/run_p1_sigma_direction.py`,
+`configs/experiments/p1_sigma_direction.yaml`, `tests/test_p1_sigma_direction.py` (9 tests).
+Details fixed before the run (not stated in the plan text):
+- Pixel pairing, s* and the r80 range are taken from the official R1 decomposition run `20261215-024406` (its GT run,
+  all seven inference runs for the paired mask, E3 `paired_mask` / `frame_metrics`).
+- `e_lin` uses clipped values: |p · median(g) / median(p) − g| with p, g clipped to [1, 80].
+- Pooled decile curves and pooled segment medians come from 2-D histograms (sigma bins 0.01 on [−8, 8]; |log| error
+  bins 0.01 on [0, 5]; metre error bins 0.1 on [0, 80], last bin open), medians interpolated inside a bin. Per-frame
+  statistics are exact.
+- Peak rule for the 0.05 sigma histogram: local maxima ≥ 5 % of the global maximum, separate only if the minimum
+  between two is below 50 % of the smaller one. Monotonicity: number of sign changes of the decile medians.
+- Verdict: plan 1.2 rule on the band medians of rho_lin (≥ 3 of 4 bands with median and scene-bootstrap CI on one side).
+- T0: full-frame rho_log_s / rho_log_raw equal R1 `sigma_rho_scaled` / `sigma_rho_raw` (|diff| ≤ 1e-12).
+Smoke check in process (scene 000000, frames 0–9, no run directory, only the T0 comparison printed): 40 values,
+|diff| = 0; about 0.32 s per frame for both variants with one worker.
