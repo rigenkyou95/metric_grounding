@@ -1,0 +1,52 @@
+# P1c: frozen UniDepthV2 feature probes (plan docs/p1/p1bc_plan.md Section 3, D-A27). Exploratory.
+# Train and select on DDAD dev only; verdict on KITTI dev.
+
+name: p1c_probe
+plan: docs/p1/p1bc_plan.md
+dev_log: docs/p1/p1_dev_log.md
+decision: D-A27
+
+features:                    # plan 3.1; method side, GT guard, default resolution bounds
+  variants: [unidepth_v2_vitl_none, unidepth_v2_vitl_K]
+  ddad:
+    frames_run: outputs/20261213-004712_ddad_frames_prelim     # frames.csv, role development
+    frames: 6350
+    depth_runs:              # E3 dev inference (fm_unidepth_unc, float16 npz key depth)
+      unidepth_v2_vitl_K: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+      unidepth_v2_vitl_none: outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev
+  kitti:
+    frames_file: outputs/20261208-212106_clean_seq_inputs_dev/frames.txt
+    frames: 3193
+    depth_runs:              # E1 wrapper runs (float32 npy)
+      unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
+      unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
+
+probe:                       # plan 3.2; evaluation side, CPU
+  lambdas: [1.0e-2, 1.0e-1, 1.0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5]
+  folds: 5                   # scene-grouped, scenes sorted by name then shuffled with rng(seed)
+  seed: 20261208
+  heads:                     # targets (DDAD dev, R1 decomposition range r80; KITTI dev, R2 evaluation)
+    scale: abs_log_s_star    # |log s_star|
+    struct: log_abs_rel_oracle_s
+    direct: log_abs_rel_raw
+  primary_score: "total = (exp(y_scale) - 1) + exp(y_struct)"
+  ddad:
+    labels_run: outputs/20261215-024406_r1_ddad_decomp_dev
+    b2_run: outputs/20261213-155819_e3_ddad_signals_dev_prelim     # b2_lum_mean, b2_lap_var, b2_sat_frac
+  kitti:
+    labels_run: outputs/20261215-155950_r2_kitti_eval_dev
+    constants: configs/experiments/r2_kitti_v1_constants.json      # frozen tau_q80
+    signals_run: outputs/20261215-160240_r2_kitti_signals_dev      # b1_flip_median and B2
+  b2_features: [b2_lum_mean, b2_lap_var, b2_sat_frac]
+
+criteria:                    # plan 3.3, on the primary score, KITTI dev, q80; all three per variant row
+  auroc_min: 0.70
+  baseline: b1_flip_median
+  baseline_margin: 0.05
+  within_scene_min: 0.60
+  resamples: 10000           # drive bootstrap CI, reference only
+  seed: 20261208
+
+controls:                    # plan 3.4
+  permutations: 200          # scene-block label permutation within scene-length strata (DDAD dev: 52 x 100, 23 x 50)
+  permutation_seed: 20261208
