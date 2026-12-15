@@ -443,3 +443,29 @@ mechanism, not as the paper's premise. Not off the main line.
 Research-statement check (D-A19a): serves the core question; R1 addresses sub-question 1 (which signals
 predict which failures, and why: distance to a more accurate reference) and sub-question 2 (gross-failure
 rates per deployment condition). Not off the main line.
+
+## 2026-12-15: D-A25 R2 KITTI confirmation: result, H2b reading, R2-kill and next step (user, R2 thread)
+
+- **D-A25.1 (R2 set-up, recorded here):** plan `docs/r2/r2_kitti_plan.md` confirmed with 1A (full frame, `standard_eigen`
+  protocol), 2A (UniDepthV2 `resolution_level` 9), 3B (reuse E1 test / D-A16b dev depth with T0 checks), 4A (R2-kill =
+  H2a only; a failed H3b only narrows the D-uncal claim). During development: the 6 dev GPU runs flagged dirty only by
+  untracked files are kept (1A); the D-cal best-model rule is applied as written (DA-V2 0.12941 vs UniDepthV2+K 0.12953, 2A).
+  Pre-registration `docs/r2/r2_kitti_preregistration.md` committed in 10fc755 ("规则不改").
+- **D-A25.2 (result, single test run on 10fc755, `docs/r2/r2_kitti_results.md`):** T0 all passed. H2a **fails**
+  (Spearman −0.491, CI [−0.641, −0.311], 36 pairs) → **R2-kill**. H3b does not transfer (DDAD-fitted combination 0.454).
+  H4 fails (0.837). H5 not applicable. H3a (judged on dev): MoGe-2 w/o fov consistent, Depth Pro w/o f and DA-V2 flipped.
+- **D-A25.3 (H2b reading):** recorded as **undecidable** (all 4 pairs have MoGe-2 w/o fov as target, unstable on test,
+  q80 positives 4.9 %); the rule function's raw output "fails" is noted and `verdicts.json` is left unchanged. Reason: the
+  plan's rule "unstable rows are reported, not interpreted" and the H2a exclusion of unstable targets; the pre-registration
+  did not spell out this case.
+- **D-A25.4 (direction):** R2-kill takes effect; R3 paused (nuScenes not started). No commitment yet to a negative short
+  paper or an outline. Next: a stage review in the style of `docs/replanning_after_e3.md` that lays out all positive and
+  negative DDAD + KITTI evidence (including B1 flip consistency, B2 over-fitting lowering the combinations, the depth
+  confound of σ) and compares an analysis / audit paper with exploring single-model self-consistency / probe mechanisms,
+  before deciding.
+- Commits: 722dd55, cbe39d1, ca2347f (code and dev), 10fc755 (pre-registration); results and this entry in the next commit.
+
+Research-statement check (D-A19a): serves the core question. R2 is the pre-registered test of whether a monitorability law
+found on one dataset holds on another, i.e. sub-question 1 (reliability: can failures be predicted without GT, and does
+the predictor transfer) and sub-question 2 (operational boundaries: the calibrated / uncalibrated conditions behave
+differently on KITTI and DDAD). A negative result here bounds what can be claimed about trust; not off the main line.
