@@ -525,6 +525,11 @@ the frame (within-frame Spearman with gt: DDAD -0.67, KITTI -0.78 (user), KITTI 
 `docs/r2/r2_kitti_results.md` Section 5), which does not fit a linear metre-error regressor either. A descriptive
 direction check on DDAD dev is planned in `docs/p1/p1bc_plan.md` Section 1.2. No frozen verdict (V0, E3, R1, R2, P1a)
 is changed; results will be added here as a footnote only.
+Footnote (2026-12-15, `outputs/20261215-225647_p1_sigma_direction_dev`, `docs/p1/p1_sigma_direction_results.md`):
+declared rule "undetermined" for both variants (rho with the aligned metre error negative in the 1-10 m band, positive
+in 20-40 and 40-80 m); within every depth band sigma ranks the oracle-scaled |log| error positively (0.06-0.18); 98 %
+of pixels have sigma <= 0, and the sigma > 0.5 tail (0.2-0.3 %) has median errors of about 10 m. Sigma is not a clean
+regressor of either documented target; no frozen verdict changes.
 
 ## 2026-12-15: D-A27 P1b-lite, P1c and the stop rule (status: accepted, user 2026-12-15)
 

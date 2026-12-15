@@ -59,3 +59,8 @@ Details fixed before the run (not stated in the plan text):
 - T0: full-frame rho_log_s / rho_log_raw equal R1 `sigma_rho_scaled` / `sigma_rho_raw` (|diff| ≤ 1e-12).
 Smoke check in process (scene 000000, frames 0–9, no run directory, only the T0 comparison printed): 40 values,
 |diff| = 0; about 0.32 s per frame for both variants with one worker.
+
+## 4. Sigma direction run (2026-12-15, clean commit 4d3aeab)
+
+- `outputs/20261215-225647_p1_sigma_direction_dev` (6 workers, about 7 min; T0 passed, 25,400 values, |diff| = 0).
+  One configuration, run once. Results: `docs/p1/p1_sigma_direction_results.md`.
