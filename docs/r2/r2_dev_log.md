@@ -75,3 +75,20 @@
 - H2b：ρ < 0.5 的对有 4 个（被测都是 MoGe-2 无 fov）→ 可判定。dev 上 42 对 Spearman(ρ, AUROC) = −0.74（描述）。
 
 用户决定（2026-12-15 15:59，"2A"）：D-cal 最好模型的规则照写不改（DA-V2 与 UniDepthV2+K 几乎并列），预注册中注明。
+
+## 6. dev CPU 正式运行（2026-12-15，干净提交 ca2347f）
+
+| 运行 | 结果 |
+|---|---|
+| `outputs/20261215-155950_r2_kitti_eval_dev` | 完成（dirty False）；T0-a 通过（12772 / 12772），T0-d 与预跑相同 |
+| `outputs/20261215-160240_r2_kitti_signals_dev` | 完成（dirty False）；T0-e 通过（12772 行，最大差 0.0）；DA-V2 F1 用 `--dev-f1` 传入 `20261215-144219` |
+| `outputs/20261215-160359_r2_kitti_analysis_dev` | 完成（dirty False）；`constants.json` SHA256 `22391ff0…4114` → 复制为 `configs/experiments/r2_kitti_v1_constants.json` |
+
+正式 dev 分析的常数与预跑逐项相同（运行路径与 CSV 哈希除外），各描述表逐字节相同。第 5 节列出的 dev 数即正式值。
+
+正式运行后的改动（提交前）：`run_r2_kitti_analysis.py` 的 H7（描述）改为按帧号排序每个 drive 的帧（Eigen test 的帧列表
+不按时间排列；dev 分析不涉及 H7），新增单元测试；config 填入 DA-V2 dev F1 路径。
+
+预注册审阅（2026-12-15 16:18，用户确认、规则不改）后的格式修正：常数文件、分析脚本、测试与本日志统一为 LF（`.gitattributes`
+`eol=lf`），常数文件的声明哈希改为 LF 版本 `b0c40beb…1bb6`（内容与运行目录中的 `constants.json` 逐项相同）；
+预注册补注 config 的 CRLF / LF 哈希对应（`e69f1df6…` ↔ `07257865…`）。

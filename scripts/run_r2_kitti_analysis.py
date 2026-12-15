@@ -110,6 +110,12 @@ def auc_ci(x, y, clusters, R, seed, sel=None):
     return out
 
 
+def time_ordered_groups(keys) -> dict:
+    """Frame indices per drive, sorted by frame number (``scene_groups`` keeps the input order)."""
+    g = scene_groups([k[0] for k in keys])
+    return {d: idx[np.argsort([int(keys[i][1]) for i in idx], kind="stable")] for d, idx in g.items()}
+
+
 def checked(d: Path, csv_name: str, key: str, role: str, prereg_sha=None):
     m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
     if m["status"] != "completed" or m["extra"].get(key) != sha256_file(d / csv_name):
@@ -429,7 +435,7 @@ def main() -> int:
                          "frame_sigma_vs_abs_log_s_star": spearman(S[v]["s2_full_mean"], np.abs(np.log(M[v]["s_star"])))}
             V["H6_descriptive"] = h6
             h7 = []
-            groups = scene_groups(drives.tolist())
+            groups = time_ordered_groups(keys)          # Eigen test frames are not listed in time order
             crcc = st["crc"]
             for c in ("cal", "uncal"):
                 key = f"{c}|{best[c]}|q80"

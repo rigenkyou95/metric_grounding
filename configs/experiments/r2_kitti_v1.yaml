@@ -31,7 +31,7 @@ variants:                    # R1 names; arch as R1; camera = KITTI P_rect_02 wh
   moge2_vitl_none: {model: moge2_vitl, intrinsics: none, arch: moge}
   dav2_metric_vkitti_vits_none: {model: dav2_metric_vkitti_vits, intrinsics: none, arch: dav2}
 
-dev_inputs:                  # development runs (plan Section 0.2 and step 1); TBD = filled after step 1
+dev_inputs:                  # development runs (plan Section 0.2 and step 1); filled after step 1
   depth:
     unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
     unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
@@ -56,7 +56,7 @@ dev_inputs:                  # development runs (plan Section 0.2 and step 1); T
     unidepth_v2_vitl_K: outputs/20261210-190835_clean_fm_road_scale_unidepth_v2_vitl_kitti_dev
     depth_pro_K: outputs/20261210-200923_clean_fm_road_scale_depth_pro_kitti_dev
     moge2_vitl_K: outputs/20261210-210958_clean_fm_road_scale_moge2_vitl_kitti_dev
-    dav2_metric_vkitti_vits_none: TBD
+    dav2_metric_vkitti_vits_none: outputs/20261215-144219_r2_kitti_f1_dav2_metric_vkitti_vits_none_dev
   d_a16b_eval: outputs/20261210-220758_clean_fm_road_scale_eval_dev      # T0-d (descriptive)
 
 test_reference:              # existing test runs (E1, e38bf6e); T0-b compares against the E1 headroom run

@@ -123,3 +123,9 @@ def test_v0_s3_matches_s3_per_model():
     row = {sig.pair_col(a, b, "abs"): st["abs"] for (a, b), st in pairs.items()}
     for k, v in names.items():
         assert sig.v0_s3(row, v) == want[k]         # exact
+
+
+def test_time_ordered_groups():
+    keys = [("a", "0000000069"), ("b", "0000000003"), ("a", "0000000054"), ("a", "0000000100")]
+    g = an.time_ordered_groups(keys)
+    assert g["a"].tolist() == [2, 0, 3] and g["b"].tolist() == [1]
