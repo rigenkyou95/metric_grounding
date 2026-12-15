@@ -1,0 +1,53 @@
+# P1b-lite: zoom response alpha and the B1 scale / structure split (plan docs/p1/p1bc_plan.md Section 2, D-A27).
+# Development only; descriptive, with one kill rule for the crop route (plan 2.3 item 3).
+
+name: p1b_lite
+plan: docs/p1/p1bc_plan.md
+dev_log: docs/p1/p1_dev_log.md
+decision: D-A27
+
+subset:                      # plan 2.1
+  seed: 20261208             # one new numpy default_rng per dataset
+  ddad:
+    frames_run: outputs/20261213-004712_ddad_frames_prelim     # frames.csv, role development
+    per_scene: 8
+    scenes: 75
+    validity_run: outputs/20261215-024406_r1_ddad_decomp_dev   # frame_valid (range r80, any variant)
+  kitti:
+    frames_file: outputs/20261208-212106_clean_seq_inputs_dev/frames.txt
+    per_drive: 40
+    drives: 7
+    validity_run: outputs/20261215-155950_r2_kitti_eval_dev    # frame_valid
+
+inference:                   # plan 2.2 and 2.4; method side, GT guard
+  variants: [unidepth_v2_vitl_none, unidepth_v2_vitl_K]
+  zoom_factors: [1.5, 2.0]
+  up_interpolation: INTER_CUBIC
+  down_interpolation: INTER_AREA
+  ddad:
+    resolution_level: null   # as the E3 inference runs
+    depth_runs:              # stored depth (float16 npz key depth) and B1 (per_frame.csv flip_absdlog_median)
+      unidepth_v2_vitl_K: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+      unidepth_v2_vitl_none: outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev
+  kitti:
+    resolution_level: 9      # as the R2 flip runs (R2 decision 2A)
+    depth_runs:              # stored depth (float32 npy), as read by the R2 flip_only runs
+      unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
+      unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
+    flip_runs:               # stored B1 (per_frame.csv flip_absdlog_median = R2 b1_flip_median)
+      unidepth_v2_vitl_K: outputs/20261215-123412_r2_kitti_unidepth_v2_vitl_kitti_flip_only_dev
+      unidepth_v2_vitl_none: outputs/20261215-122525_r2_kitti_unidepth_v2_vitl_none_flip_only_dev
+
+analysis:                    # plan 2.3 and 2.4; evaluation side, CPU
+  ddad:
+    labels_run: outputs/20261215-024406_r1_ddad_decomp_dev     # s_star, abs_rel_oracle_s, abs_rel_raw (range r80)
+    constants: configs/experiments/e3_ddad_v1_constants.json   # frozen tau_q80
+  kitti:
+    labels_run: outputs/20261215-155950_r2_kitti_eval_dev
+    constants: configs/experiments/r2_kitti_v1_constants.json
+  kill:
+    variant: unidepth_v2_vitl_none
+    min_abs_rho: 0.3         # |rho(alpha, |log s*|)| >= 0.3 on both subsets, same sign, to survive
+  b1_signals: [b1, b1_scale, b1_struct]
+  resamples: 10000
+  seed: 20261208
