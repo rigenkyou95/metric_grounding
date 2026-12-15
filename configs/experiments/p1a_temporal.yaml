@@ -1,0 +1,64 @@
+# P1a: temporal-consistency signals on the development splits (plan docs/p1/p1a_temporal_plan.md, D-A26).
+# Development only: no test split is read. Signal constants live in src/metric_grounding/verify/temporal.py
+# (MIN_PIXELS, WINDOW, MIN_WINDOW_VALUES, ROI_FRACTIONS, DDAD_STRIDE) and are copied into every run's config.
+
+name: p1a_temporal
+plan: docs/p1/p1a_temporal_plan.md
+dev_log: docs/p1/p1_dev_log.md
+decision: D-A26
+
+variants: [unidepth_v2_vitl_K, unidepth_v2_vitl_none, depth_pro_K, depth_pro_none,
+           moge2_vitl_K, moge2_vitl_none, dav2_metric_vkitti_vits_none]
+
+ddad:                       # DDAD dev, 75 scenes, full frame, [::4, ::4] grid
+  frames: 6350
+  scenes: 75
+  inference_runs:           # E3 development inference (float16 depth, `depth` key)
+    unidepth_v2_vitl_K: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+    unidepth_v2_vitl_none: outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev
+    depth_pro_K: outputs/20261213-061115_e3_ddad_depth_pro_K_dev
+    moge2_vitl_K: outputs/20261213-091812_e3_ddad_moge2_vitl_K_dev
+    dav2_metric_vkitti_vits_none: outputs/20261213-104641_e3_ddad_dav2_metric_vkitti_vits_none_dev
+    depth_pro_none: outputs/20261213-114124_e3_ddad_depth_pro_none_dev
+    moge2_vitl_none: outputs/20261213-140425_e3_ddad_moge2_vitl_none_dev
+  road_masks_run: outputs/20261213-153259_e3_ddad_road_masks_dev_prelim
+  # evaluation side only
+  labels_run: outputs/20261215-024406_r1_ddad_decomp_dev            # decomp_per_frame.csv, range r80
+  constants: configs/experiments/e3_ddad_v1_constants.json         # frozen tau_q80
+  baseline_check_run: outputs/20261215-025647_r1_ddad_analysis_dev # T0: b1_flip_median AUROC
+
+kitti:                      # KITTI dev, 7 drives, full resolution, Garg crop of the actual size
+  frames: 3193
+  seq_inputs: outputs/20261208-212106_clean_seq_inputs_dev           # frames.txt and masks/*.npz (road)
+  depth_runs:               # = configs/experiments/r2_kitti_v1.yaml dev_inputs.depth
+    unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
+    unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
+    depth_pro_K: outputs/20261210-173203_clean_fm_depth_pro_kitti_dev
+    moge2_vitl_K: outputs/20261210-175748_clean_fm_moge2_vitl_kitti_dev
+    depth_pro_none: outputs/20261215-110325_r2_kitti_depth_pro_none_full_dev
+    moge2_vitl_none: outputs/20261215-115315_r2_kitti_moge2_vitl_none_full_dev
+    dav2_metric_vkitti_vits_none: outputs/20261215-121030_r2_kitti_dav2_metric_vkitti_vits_none_full_dev
+  # evaluation side only
+  labels_run: outputs/20261215-155950_r2_kitti_eval_dev              # decomp_per_frame.csv
+  constants: configs/experiments/r2_kitti_v1_constants.json         # frozen tau_q80
+  baseline_signals_run: outputs/20261215-160240_r2_kitti_signals_dev  # b1_flip_median
+  baseline_check_run: outputs/20261215-160359_r2_kitti_analysis_dev   # T0: b1_flip_median AUROC
+
+analysis:
+  primary_signals: [T1, T2, T3]
+  descriptive_signals: [T1_scaled, T1_full, T1_roi]
+  baseline: b1_flip_median
+  labels:                   # on abs_rel_raw
+    q80: tau_q80
+    abs015: 0.15
+  stable_min_frac: 0.05
+  resamples: 10000
+  seed: 20261208
+  gate:                     # D-A26.3
+    auroc_min: 0.70
+    rows_min: 4
+    row_floor: 0.50
+    target_variants: [unidepth_v2_vitl_none, unidepth_v2_vitl_K]
+    baseline_margin: 0.05
+    ddad_ci_lo_min: 0.60
+    reading: B                # user choice 2026-12-15: condition 3 must hold on DDAD dev and on KITTI dev
