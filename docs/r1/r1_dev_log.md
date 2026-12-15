@@ -85,3 +85,16 @@ Before the commit, line endings of the R1 text files were normalised to LF (the 
 has `eol=lf`; my edits had written CRLF). Content is unchanged; the config SHA256 changes from `d413fba7cec5…`
 (CRLF; recorded in the manifests of the preliminary runs above) to `73e077da87e7…` (LF; declared in the v2 list).
 
+## Clean re-run and step E (2026-12-15, commit 473a195, clean tree)
+
+Driver `outputs/r1_clean_runs.sh` (serial; log `outputs/r1_clean_runs.console.log`); no GPU process, no other
+Python process before the start. Gate for the test role passed (v2 list committed, config SHA256 73e077da…).
+
+| Run | Role | Notes |
+|---|---|---|
+| `20261215-024406_r1_ddad_decomp_dev` | development | **official**; T0 pass; `decomp_per_frame.csv` bitwise identical to the preliminary `012503` |
+| `20261215-025016_r1_ddad_pairs_dev` | development | **official**; T0 pass; `pairs_per_frame.csv` bitwise identical to `013123` |
+| `20261215-025647_r1_ddad_analysis_dev` | development | **official**; every CSV and kill.json bitwise identical to the preliminary `022711` |
+| `20261215-030251_r1_ddad_decomp_test` | test (step E) | 50 scenes, 3,950 frames; T0 pass against the E3 test eval run |
+| `20261215-030649_r1_ddad_pairs_test` | test (step E) | T0 pass against the E3 test s3 column |
+| `20261215-031052_r1_ddad_analysis_test` | test (step E) | descriptive; see `docs/r1/r1_ddad_results.md` Section 10 |

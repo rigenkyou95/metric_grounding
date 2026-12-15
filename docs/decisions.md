@@ -425,3 +425,21 @@ which test-time signals predict which failure types), sub-question 2 (operationa
 conditions under which gross failures occur) and sub-question 3 (standards: risk-controlled acceptance
 where failures are monitorable). The "geometry as a verifier" hypothesis is kept as one candidate
 mechanism, not as the paper's premise. Not off the main line.
+
+## 2026-12-15: D-A24 R1 plan, T1' reading and absolute label (user, R1 thread)
+
+- **D-A24.1:** R1 plan `docs/r1/r1_ddad_plan.md` confirmed (reply "123按推荐进行4选择O1"): R1 organised by
+  deployment condition (D-cal / D-uncal, each with only the signals available there); termination T0 + T1
+  (D-A23 wording, reported) + T1' (deployment-consistent kill, the criterion actually applied) + T2 + T3 + T4;
+  DDAD test looked at once, descriptively, after the v2 list is committed; option O1 only.
+- **D-A24.2:** T1' is recorded as **not triggered** by its rule (reply "T1选A并提交"), although condition (b) is
+  met only through uncalibrated committee signals used with negative weight (`docs/r1/r1_ddad_results.md`
+  Section 4.3, 8). Whether D-uncal monitoring transfers is hypothesis H3 of `docs/r1/r1_v2_hypotheses.md`,
+  tested in R2; whether a failed H3b counts as R2-kill is decided in the R2 pre-registration.
+- **D-A24.3 (recommendation for D-A23.3, to be fixed in the R2 pre-registration):** absolute primary label
+  AbsRel > 0.15; δ1 < 0.5 descriptive (unstable on 4 of 7 DDAD development rows).
+- Commits: R1 analysis and v2 list 9916418; clean re-run and step E records in `docs/r1/r1_dev_log.md`.
+
+Research-statement check (D-A19a): serves the core question; R1 addresses sub-question 1 (which signals
+predict which failures, and why: distance to a more accurate reference) and sub-question 2 (gross-failure
+rates per deployment condition). Not off the main line.
