@@ -469,3 +469,34 @@ Research-statement check (D-A19a): serves the core question. R2 is the pre-regis
 found on one dataset holds on another, i.e. sub-question 1 (reliability: can failures be predicted without GT, and does
 the predictor transfer) and sub-question 2 (operational boundaries: the calibrated / uncalibrated conditions behave
 differently on KITTI and DDAD). A negative result here bounds what can be claimed about trust; not off the main line.
+
+## 2026-12-15: D-A26 direction after R2: self-consistency pilot P1 and audit-paper skeleton (user, R2 thread reply on `docs/replanning_after_r2.md` Section 6)
+
+- **D-A26.1 (Q1 = C):** a time-boxed self-consistency pilot P1 (about two weeks, 2026-12-16 to 12-31) on the
+  development splits only (DDAD dev, 75 scenes / 6,350 frames; KITTI dev, 7 drives / 3,193 frames); no test split is
+  touched. In parallel, the skeleton and figures of an analysis / audit paper built from the existing DDAD + KITTI
+  evidence (no conclusion or abstract until the gate). Gate passed → a new pre-registration on an unseen dataset (R3',
+  nuScenes first; download and disk plan reported and approved separately). Gate failed → stop the self-consistency
+  route, finish the audit paper (RA-L / IV level), with the pilot as a negative section.
+- **D-A26.2 (Q2, adjusted after the user's technical check):** P1a = temporal consistency on all 7 variants and all
+  dev frames, CPU only (both dev splits are consecutive frames and all dev depth maps are on disk), plus the G5
+  literature search. P1b (GPU, to be approved separately) = crop / field-of-view consistency and a scale / structure
+  split of B1 (the E3 and R2 inference scripts stored only frame statistics of the flip difference, so the flip pass
+  must be re-run); first on a sampled dev subset, then on all dev frames if useful; UniDepthV2 ± K and Depth Pro ± f
+  first. Intrinsics-perturbation response is dropped: Depth Pro depth is exactly proportional to f_px (elasticity
+  constantly 1, `docs/e1_4_results.md`), RGB-only rows have no intrinsics input, leaving one valid pilot row. Feature
+  probes stay in a second batch, only after the gate. Signal directions and aggregations are written into the pilot
+  plan before any data is seen; no learned weights.
+- **D-A26.3 (Q3, gate):** P1 passes only if (1) at least one single-model signal reaches q80 AUROC ≥ 0.70 on at least
+  4 of 7 rows (or a majority of the rows covered) in each of DDAD dev and KITTI dev; (2) the same signal has no row
+  < 0.5 in either dataset; (3) on UniDepthV2 RGB or UniDepthV2+K, on at least one row, it is ≥ 0.05 above the fixed
+  baseline `b1_flip_median` **and** its own q80 AUROC is ≥ 0.70 with DDAD dev scene-bootstrap 95 % CI lower bound > 0.60.
+- **D-A26.4 (Q4 = A):** keep D-A23 Q5 = C: the venue is decided in mid-February; the early-January gate result narrows it.
+- Record: `docs/replanning_after_r2.md` (revised with the user's corrections: official DDAD dev run `025647`, B1
+  median vs p90 split, KITTI test saturation range, candidate costs).
+
+Research-statement check (D-A19a): serves the core question. The pilot looks for test-time signals that depend only on
+the model under test and therefore may transfer across datasets (sub-question 1, reliability; sub-question 3, standards:
+a transferable acceptance rule); the audit paper states where existing signals stop being trustworthy (sub-question 2).
+Not off the main line. Guard: a feature probe that only regresses error without a cross-dataset transfer test would
+drift toward error reduction and is therefore kept behind the gate.
