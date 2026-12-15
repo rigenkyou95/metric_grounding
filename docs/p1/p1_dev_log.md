@@ -32,3 +32,12 @@ about 0.2 s per KITTI frame.
 Full test suite: one failure outside P1, `tests/test_e3_ddad_inference.py::test_guard_blocks_lidar_and_scene_json`.
 It also fails without the P1 test file and passes when run alone (an earlier test module imports the
 evaluation package, so the guard refuses to start): an ordering dependence that predates P1, not changed here.
+
+## 2. P1a runs (2026-12-15, clean commit d2fbaa3)
+
+- `outputs/20261215-211611_p1a_temporal_signals_ddad` (6 workers, about 6 min)
+- `outputs/20261215-212229_p1a_temporal_signals_kitti` (4 workers, about 8 min)
+- `outputs/20261215-213033_p1a_temporal_analysis` (T0 passed for all 14 baseline rows)
+
+One configuration, run once; no signal, region or threshold was changed after seeing results. Gate D-A26.3 (reading B):
+failed. Results: `docs/p1/p1a_temporal_results.md`.

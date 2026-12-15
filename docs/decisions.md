@@ -500,3 +500,63 @@ the model under test and therefore may transfer across datasets (sub-question 1,
 a transferable acceptance rule); the audit paper states where existing signals stop being trustworthy (sub-question 2).
 Not off the main line. Guard: a feature probe that only regresses error without a cross-dataset transfer test would
 drift toward error reduction and is therefore kept behind the gate.
+
+## 2026-12-15: note on D-A20c, UniDepthV2 sigma semantics (recorded, not a new decision)
+
+Requested by the user (2026-12-15). D-A20c states that UniDepthV2's `confidence` = exp(sigma) and that sigma regresses
+the metric log-depth error (arXiv 2502.20110v2, Sec. III-E, Eq. 5). Three local sources disagree [verified, line numbers
+checked on this machine]:
+1. Paper (the basis of D-A20c): sigma regresses |log Z - log Z*|, metric, no scale alignment.
+2. Repository training code and repository config (commit 8d8cfe4; `E:/research/external/UniDepth` and the vendored
+   `third_party/UniDepth` are identical up to CR line endings): `unidepth/ops/losses/confidence.py` L13
+   (`rescale: bool = True`), L39-45 (per-image median(gt)/median(pred) alignment), L47-49
+   (`|(input_fn(pred) - input_fn(gt)).norm - input|`), L61 (`config.get("rescale", True)`);
+   `configs/config_v2_vitl14.json` L57-65 (`"name": "Confidence"`, `input_fn` linear, `output_fn` sqrt, no `rescale`
+   key); `unidepth/models/unidepthv2/unidepthv2.py` L223-230 passes `outputs["confidence"].log()`; `decoder.py` L459
+   `confidence = exp(clip(logconfidence, -8, 8))`. So sigma = log confidence regresses the scale-aligned absolute
+   linear depth error in metres; it cannot carry the global scale error.
+3. Released weights config `weights/unidepth_v2_vitl14/config.json` (SHA256 09eb0ea8...0a816, HF revision 52b349b)
+   L166-174: `"name": "Regression"`, `fn` l1, `input_fn` linear. `unidepth/ops/losses/regression.py` L7-62 needs a
+   `target` argument that `unidepthv2.py` L224-229 does not pass, so the released code cannot run this config as is;
+   the loss the released weights were trained with cannot be determined from the released code.
+Our wrapper `src/metric_grounding/models/fm_unidepth_unc.py` L9-11 follows the paper ("larger sigma = larger expected
+error"); V0 S2, the R1 / R2 sigma rows and H6 use that orientation. Observed: sigma decreases with depth in the bulk of
+the frame (within-frame Spearman with gt: DDAD -0.67, KITTI -0.78 (user), KITTI test sample -0.75 [verified],
+`docs/r2/r2_kitti_results.md` Section 5), which does not fit a linear metre-error regressor either. A descriptive
+direction check on DDAD dev is planned in `docs/p1/p1bc_plan.md` Section 1.2. No frozen verdict (V0, E3, R1, R2, P1a)
+is changed; results will be added here as a footnote only.
+
+## 2026-12-15: D-A27 P1b-lite, P1c and the stop rule (status: accepted, user 2026-12-15)
+
+Plan: `docs/p1/p1bc_plan.md` (written before any P1b / P1c computation; revised the same day with seven corrections by
+the user). The user accepted all five confirmation points of plan Section 6 (2026-12-15). Does not rewrite D-A26; the
+parts it supersedes are named below.
+- **D-A27.1 (order):** sigma direction check (CPU) -> P1b-lite (zoom response alpha with s in {1.5, 2.0}, intrinsics
+  rescaled with the actual ratios s_x = W / w_c, s_y = H / h_c and cx' = (cx - x0 + 0.5) s_x - 0.5; plus the B1
+  scale / structure split, which runs independently of the alpha kill; UniDepthV2 +/- K; sampled dev subsets: DDAD 8
+  frames per scene, KITTI 40 per drive, seed 20261208) -> P1c (ridge probes on frozen UniDepthV2 `depth_features`,
+  pooled only over the patches inside the unpadded image, trained on DDAD dev, judged on KITTI dev). Serial; no GPU and
+  CPU-heavy work in parallel.
+- **D-A27.2 (kill for the crop route):** on UniDepthV2 RGB, |Spearman(alpha, |log s*|)| must be >= 0.3 with the same
+  sign on both the DDAD dev and the KITTI dev subset; otherwise the crop route stops (no full P1b, alpha does not enter
+  the D-A26.3 gate). Signed rho(alpha, log s*) and rho(|alpha|, |log s*|) are reported only.
+- **D-A27.3 (P1c criterion, exploratory):** primary score for both rows, without extra learned weights:
+  y_total = (exp(y_scale) - 1) + exp(y_struct) (KITTI dev UniDepthV2+K q80 failures are 95.3 % scale type, so a
+  structure-only score would fail by construction); the scale, structure and direct raw-AbsRel heads are reported in
+  full. Positive if the RGB or the +K row reaches, on KITTI dev, q80 AUROC >= 0.70, >= 0.05 above `b1_flip_median`,
+  and within-scene AUROC >= 0.60, all three. Controls: B2 probe (a B2 pass voids the positive), scene-block label
+  permutation stratified by scene length (100-frame and 50-frame scenes permuted within their stratum), mean
+  predictor. Not a substitute for the D-A26.3 gate.
+- **D-A27.4 (supersedes the order in D-A26.2):** D-A26.2 keeps feature probes "only after the gate"; P1c runs before it
+  as an explicitly exploratory exception (user, 2026-12-15).
+- **D-A27.5 (stop rule; supersedes the failure branch of D-A26.1):** P1b-lite verdict by 2026-12-20, P1c result by
+  2026-12-27, hard stop 2026-12-29 (JST). No positive result by then -> stop the P1 pilot and re-frame the topic around
+  the top-venue target (CVPR / ICCV) at the mid-February decision point; the E3 / R1 / R2 / P1a / P1b-lite / P1c
+  evidence is kept as the motivation chapter of that paper. No audit paper (the user's goal is a top-venue paper; the
+  "finish the audit paper (RA-L / IV level)" branch of D-A26.1 no longer applies). No rescue variants after a failure.
+  A positive result only justifies a new pre-registration on an unseen dataset (nuScenes first; download and disk
+  approved separately) and does not change the recorded P1a gate failure.
+
+Research-statement check (D-A19a): serves the core question (sub-question 1 reliability, sub-question 3 a transferable
+acceptance rule); P1c includes a cross-dataset transfer test, so it does not drift toward error reduction. Not off the
+main line.
