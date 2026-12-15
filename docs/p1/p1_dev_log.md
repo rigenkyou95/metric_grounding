@@ -64,3 +64,14 @@ Smoke check in process (scene 000000, frames 0–9, no run directory, only the T
 
 - `outputs/20261215-225647_p1_sigma_direction_dev` (6 workers, about 7 min; T0 passed, 25,400 values, |diff| = 0).
   One configuration, run once. Results: `docs/p1/p1_sigma_direction_results.md`.
+
+## 5. P1b-lite (2026-12-15, GPU approved by the user)
+
+- Code 34bdb47 (8 tests). Subset `outputs/20261215-231613_p1b_subset_prelim` (34bdb47): 600 DDAD / 280 KITTI frames.
+- KITTI `outputs/20261215-231642_p1b_zoom_kitti_dev` (clean 34bdb47).
+- The first DDAD start was refused before creating a run directory: the script required clean stored depth runs, and
+  the E3 DDAD UniDepthV2 dev runs (20261213-031423, 044248) were run on a dirty tree (9245e49). Fix 4d0b048 (user
+  "提交"): require completed only and record the stored runs' git state; T0 unchanged.
+- DDAD `outputs/20261215-232236_p1b_zoom_ddad_dev` (clean 4d0b048). Analysis `outputs/20261215-233840_p1b_analysis`.
+- T0 passed on all 1,760 frame-variant pairs. Kill rule: crop route killed (KITTI RGB |rho| 0.200 < 0.3, signs
+  differ). One configuration, run once. Results: `docs/p1/p1b_lite_results.md`.
