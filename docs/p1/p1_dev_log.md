@@ -75,3 +75,17 @@ Smoke check in process (scene 000000, frames 0–9, no run directory, only the T
 - DDAD `outputs/20261215-232236_p1b_zoom_ddad_dev` (clean 4d0b048). Analysis `outputs/20261215-233840_p1b_analysis`.
 - T0 passed on all 1,760 frame-variant pairs. Kill rule: crop route killed (KITTI RGB |rho| 0.200 < 0.3, signs
   differ). One configuration, run once. Results: `docs/p1/p1b_lite_results.md`.
+
+## 6. P1c (2026-12-16, GPU approved by the user)
+
+- Code 2e3074f (10 tests; one needs einops and runs in mg-fm). Features run serially, GPU only:
+  DDAD `outputs/20261216-000927_p1c_features_ddad_dev`, KITTI `outputs/20261216-005306_p1c_features_kitti_dev`
+  (both clean 2e3074f, about 45 min and 17 min). T0 passed on 12,700 + 6,386 frame-variant pairs; GT guard blocked
+  nothing.
+- Analysis `outputs/20261216-011009_p1c_analysis` (clean 2e3074f, CPU, after the GPU runs). One configuration, run
+  once. Pre-registered verdict: exploratory positive (UniDepthV2 +K; RGB negative).
+- Post-hoc, not pre-registered and not a recorded run: within-scene AUROC of the +K primary score against the same
+  200 permutations (fraction of null ≥ observed 0.165), per-drive AUROCs and DDAD CV R2 derived from recorded files.
+  After review (user, 2026-12-16): the high null comes from the scene-length strata (a probe on "50-frame scene"
+  alone gives KITTI +K within-scene 0.758), and the +K total is not mainly the struct head; Sections 3 and 5 revised.
+  Results: `docs/p1/p1c_results.md`.
