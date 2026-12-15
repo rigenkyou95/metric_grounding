@@ -110,3 +110,16 @@ def test_road_scale_variant_of():
     rs = load("run_r2_kitti_road_scale")
     assert rs.variant_of({"model": "unidepth_v2_vitl", "intrinsics": "kitti"}) == "unidepth_v2_vitl_K"
     assert rs.variant_of({"model": "dav2_metric_vkitti_vits", "intrinsics": "none"}) == "dav2_metric_vkitti_vits_none"
+
+
+def test_v0_s3_matches_s3_per_model():
+    from metric_grounding.verify.signals import s3_per_model
+    rng = np.random.default_rng(3)
+    names = sig.V0_MODELS                           # V0 key -> R2 variant
+    grids = {k: np.exp(rng.normal(size=300)) * 20 for k in sorted(names)}
+    grids[sorted(names)[1]][5] = np.nan
+    want = s3_per_model(grids)                      # V0: sorted keys, each pair once
+    pairs = all_pair_stats({names[k]: g for k, g in grids.items()})
+    row = {sig.pair_col(a, b, "abs"): st["abs"] for (a, b), st in pairs.items()}
+    for k, v in names.items():
+        assert sig.v0_s3(row, v) == want[k]         # exact

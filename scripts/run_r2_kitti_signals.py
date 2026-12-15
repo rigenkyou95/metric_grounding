@@ -95,6 +95,21 @@ def focal_from_row(row: dict) -> float:
     return float(v) if v is not None else float("nan")
 
 
+def v0_s3(row: dict, target: str) -> float:
+    """V0's S3 (``verify.signals.s3_per_model``) from the ordered-pair columns: V0 evaluated each unordered pair
+    once as log(a / b) with a before b in its sorted model keys, so that orientation is read here."""
+    name = {v: k for k, v in V0_MODELS.items()}
+    vals = []
+    for m in V0_MODELS.values():
+        if m == target:
+            continue
+        a, b = (target, m) if name[target] < name[m] else (m, target)
+        vals.append(float(row[pair_col(a, b, "abs")]))
+    v = np.asarray(vals)
+    v = v[np.isfinite(v)]
+    return float(np.median(v)) if v.size else float("nan")
+
+
 def flip_matches_depth(flip_cfg: dict, flip_dir: Path, depth_dir: Path) -> bool:
     """The flip statistics belong to the depth: flip_only read it (``source_run``); a full run either is the
     depth run (stored depth) or checked its depth against it byte for byte (``reference_run``)."""
@@ -297,7 +312,7 @@ def main() -> int:
                     continue
                 v = V0_MODELS[s["model"]]
                 r = by[f"{s['drive']}/{s['frame']}"]
-                x = float(np.median([float(r[pair_col(v, m, "abs")]) for m in v0m if m != v]))
+                x = v0_s3(r, v)
                 d = abs(x - float(s["S3"]))
                 worst, bad, n = max(worst, d), bad + int(d != 0.0), n + 1
             t0 = {"name": "T0-e", "rows_compared": n, "violations": bad, "max_abs_diff": worst,

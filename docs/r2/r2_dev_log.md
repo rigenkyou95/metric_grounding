@@ -46,3 +46,32 @@
   用这个参数传入并记进运行的 config.yaml，路径随预注册一起写回 config。
 - 预跑 `outputs/20261215-110952_r2_ddad_combo_prelim`（脏树）：用 R1 官方 dev 输入重建的 D-uncal 特征，
   leave-one-scene-out AUROC 0.7436446772893546，与 R1 `monitor.csv` 同一行逐位相等（差 0.0）。正式导出在干净提交上重跑。
+
+## 4. dev CPU 第一轮（2026-12-15，干净提交 cbe39d1）
+
+| 运行 | 结果 |
+|---|---|
+| `outputs/20261215-144217_r2_ddad_combo` | 完成（dirty False）；LOSO AUROC 与 R1 `monitor.csv` 逐位相等（0.7436446772893546） |
+| `outputs/20261215-144219_r2_kitti_f1_dav2_metric_vkitti_vits_none_dev` | 完成（dirty False），55 min；GT guard 0 次拦截 |
+| `outputs/20261215-153718_r2_kitti_eval_dev` | **失败**，无 manifest。两个脚本错误：(1) T0-a 的计数把输入记录里同在哈希表中的 manifest 文件也算进去（12778 ≠ 12772）；逐文件哈希比对本身没有报错，即 4 个复用运行的 12772 个 npy 全部与记录一致；(2) T0-d 的描述性容差写成 inf，manifest 的严格 JSON 拒绝写入 |
+
+修正：T0-a 改为在比对处计数；T0-d 容差记为 null。
+
+## 5. 预跑（脏树，修正未提交；只用来发现脚本错误，不作正式记录）
+
+| 运行 | 结果 |
+|---|---|
+| `outputs/20261215-154022_r2_kitti_eval_dev_prelim` | 完成。T0-a 通过（12772 / 12772）。T0-d（描述）：12772 行，79.1 % 逐位相同，差值中位 0，|差| p99 0.0021，最大 0.0237（7 变体配对比 4 变体配对像素少） |
+| `outputs/20261215-154302_r2_kitti_signals_dev_prelim` | **失败**：T0-e 5599 / 12772 行不逐位相等，最大差 1.7e-16。原因：V0 每个无序对只算一次 log(a/b)（a 为排序靠前的模型），R2 用有序对 log(v/m)，取绝对值后差在末位。修正：按 V0 的方向读取有序对（`v0_s3`，新增单元测试与 `s3_per_model` 逐位相等） |
+| `outputs/20261215-154452_r2_kitti_signals_dev_prelim` | 完成。T0-e 通过（12772 行，最大差 0.0） |
+| `outputs/20261215-154610_r2_kitti_analysis_dev_prelim` | 完成，6 min |
+
+预跑 dev 分析的数（描述，正式运行会重算）：
+- dev 平均原始 AbsRel：UniDepthV2 RGB 0.0945、DA-V2 0.12941、UniDepthV2+K 0.12953、Depth Pro 无 f 0.1384、MoGe-2+fov 0.1596、
+  Depth Pro+f 0.1634、MoGe-2 无 fov 0.2867。按 config 的规则（dev 平均 AbsRel 最低），D-cal 最好模型 = **DA-V2**，
+  与 UniDepthV2+K 只差 0.0001（几乎并列）；D-uncal 最好 = UniDepthV2 RGB。
+- H3a（dev，按计划在看 test 前判定）：MoGe-2 无 fov −0.319 一致；Depth Pro 无 f +0.011 翻转；DA-V2 −0.001 翻转（后两者都接近 0）。
+- H4 前提：DA-V2 的 q80 失败 64 % 为结构型 → **适用**（计划 0.3 节预计"不适用"，按 UniDepthV2+K 推的）。H5：无变体仿射型 ≥ 50 % → 不适用。
+- H2b：ρ < 0.5 的对有 4 个（被测都是 MoGe-2 无 fov）→ 可判定。dev 上 42 对 Spearman(ρ, AUROC) = −0.74（描述）。
+
+用户决定（2026-12-15 15:59，"2A"）：D-cal 最好模型的规则照写不改（DA-V2 与 UniDepthV2+K 几乎并列），预注册中注明。

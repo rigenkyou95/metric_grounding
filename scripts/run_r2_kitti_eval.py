@@ -36,7 +36,6 @@ import csv  # noqa: E402
 import importlib.util  # noqa: E402
 import json  # noqa: E402
 import logging  # noqa: E402
-import math  # noqa: E402
 import sys  # noqa: E402
 from concurrent.futures import ProcessPoolExecutor  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -106,7 +105,7 @@ def evaluate_frame(gt: np.ndarray, preds: dict, sigmas: dict, rng: dict, min_ban
 
 def work(job):
     drive, frames, depth_runs, sigma_runs, gt_src, expected, rng, min_band = job
-    rows, hashes = [], {}
+    rows, hashes, checked = [], {}, 0
     if gt_src["kind"] == "cache":
         gtm = load_sparse_maps(Path(gt_src["path"]) / drive / "monodepth2.npz")
     else:
@@ -117,8 +116,10 @@ def work(job):
         for v, rd in depth_runs.items():
             dp = Path(rd) / drive / f"{frame}.npy"
             h = sha256_file(dp)
-            if expected is not None and expected.get(norm(dp), h) != h:
-                raise RuntimeError(f"{dp}: SHA256 differs from the recorded hash (T0-a)")
+            if expected is not None and norm(dp) in expected:
+                if expected[norm(dp)] != h:
+                    raise RuntimeError(f"{dp}: SHA256 differs from the recorded hash (T0-a)")
+                checked += 1
             hashes[str(dp)] = h
             preds[v] = np.load(dp)
         for v, rd in sigma_runs.items():
@@ -128,7 +129,7 @@ def work(job):
                 sigmas[v] = z["sigma_quarter"].astype(np.float32)
         for r in evaluate_frame(gt, preds, sigmas, rng, min_band):
             rows.append({"drive": drive, "frame": frame, **r})
-    return drive, rows, hashes
+    return drive, rows, hashes, checked
 
 
 def t0_compare(rows, ref_rows, names: dict, cols: dict, tol: float, name: str) -> dict:
@@ -146,7 +147,7 @@ def t0_compare(rows, ref_rows, names: dict, cols: dict, tol: float, name: str) -
         for ours, theirs in cols.items():
             d = abs(float(r[ours]) - float(e[theirs]))
             worst[ours] = max(worst[ours], d)
-            bad += int(not d <= tol)
+            bad += int(tol is not None and not d <= tol)
     return {"name": name, "rows": len(rows), "missing": missing, "violations": bad, "max_abs_diff": worst,
             "tolerance": tol, "pass": bad == 0 and missing == 0}
 
@@ -221,20 +222,20 @@ def main() -> int:
     status, rows, t0 = "failed", [], {}
     try:
         jobs = [(d, by_drive[d], depth_runs, sigma_runs, gt_src, expected, rng, min_band) for d in drives]
-        parts = {}
+        parts, n_checked = {}, 0
         with ProcessPoolExecutor(a.workers) as ex:
-            for i, (d, rws, hs) in enumerate(ex.map(work, jobs)):
+            for i, (d, rws, hs, ck) in enumerate(ex.map(work, jobs)):
                 parts[d] = rws
                 inputs.update(hs)
+                n_checked += ck
                 log.info("%d / %d drives (%s)", i + 1, len(jobs), d)
         order = {fid: k for k, fid in enumerate(ids)}
         vorder = {v: k for k, v in enumerate(variants)}
         rows = sorted((r for d in drives for r in parts[d]),
                       key=lambda r: (order[f"{r['drive']}/{r['frame']}"], vorder[r["variant"]]))
-        if expected is not None:     # T0-a: every development depth file was checked against the recorded hash
-            listed = sum(1 for k in inputs if norm(k) in expected)
-            t0["T0-a"] = {"files_checked_against_record": listed, "files_expected": 4 * len(ids),
-                          "pass": listed == 4 * len(ids)}
+        if expected is not None:     # T0-a: every depth file of the 4 reused runs matched its recorded hash
+            t0["T0-a"] = {"files_checked_against_record": n_checked, "files_expected": 4 * len(ids),
+                          "pass": n_checked == 4 * len(ids)}
         fields = list(dict.fromkeys(k for r in rows for k in r))
         with open(run_dir / "decomp_per_frame.csv", "x", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=fields)
@@ -253,7 +254,7 @@ def main() -> int:
             names = {"unidepth_v2_vitl_K": "unidepth_v2_vitl/kitti", "unidepth_v2_vitl_none": "unidepth_v2_vitl/none",
                      "depth_pro_K": "depth_pro/kitti", "moge2_vitl_K": "moge2_vitl/kitti"}
             sub = [r for r in rows if r["variant"] in names]
-            c = t0_compare(sub, d16, names, {"abs_rel": "f0_AbsRel"}, math.inf, "T0-d (descriptive)")
+            c = t0_compare(sub, d16, names, {"abs_rel": "f0_AbsRel"}, None, "T0-d (descriptive)")
             diffs = []
             ref = {(r["method"], r["drive"], r["frame"]): float(r["f0_AbsRel"]) for r in d16}
             for r in sub:
