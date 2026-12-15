@@ -1,0 +1,127 @@
+# R2: pre-registered confirmation of the R1 v2 hypotheses on KITTI (plan docs/r2/r2_kitti_plan.md,
+# hypotheses docs/r1/r1_v2_hypotheses.md, decisions D-A23, D-A24 and the R2 plan Section 0.1).
+# Frozen together with r2_kitti_v1_constants.json by docs/r2/r2_kitti_preregistration.md; a change makes
+# r2_kitti_v2 (every version run on the test frames is reported). Test-run paths are not part of this file:
+# they are created after the freeze and passed to the test entry points, which check that each test run
+# was gated by the pre-registration (config_sha256 in its manifest).
+
+name: r2_kitti_v1
+plan: docs/r2/r2_kitti_plan.md
+dev_log: docs/r2/r2_dev_log.md
+hypotheses: docs/r1/r1_v2_hypotheses.md
+
+protocol:                    # decision 1A: E1 / V0 KITTI protocol
+  eval_protocol: standard_eigen      # monodepth2 GT, Garg crop, 1 < gt < 80, clip [1, 80], >= 50 px
+  pairing: "common valid pixels of all 7 variants (eval.headroom.frame_values, as E1)"
+  unidepth_resolution_level: 9       # decision 2A
+  range: {lo: 1.0, hi: 80.0, bands: [[1, 10], [10, 20], [20, 40], [40, 80]]}
+  min_band_px: 20
+
+frames:
+  dev: {seq_inputs: outputs/20261208-212106_clean_seq_inputs_dev, count: 3193,
+        gt_cache: outputs/20261208-171014_clean_gt_cache}
+  test: {seq_inputs: outputs/20261208-202305_clean_seq_inputs_test, count: 697, split: eigen_test}
+
+variants:                    # R1 names; arch as R1; camera = KITTI P_rect_02 where given
+  unidepth_v2_vitl_K: {model: unidepth_v2_vitl, intrinsics: kitti, arch: unidepth}
+  unidepth_v2_vitl_none: {model: unidepth_v2_vitl, intrinsics: none, arch: unidepth}
+  depth_pro_K: {model: depth_pro, intrinsics: kitti, arch: depth_pro}
+  depth_pro_none: {model: depth_pro, intrinsics: none, arch: depth_pro}
+  moge2_vitl_K: {model: moge2_vitl, intrinsics: kitti, arch: moge}
+  moge2_vitl_none: {model: moge2_vitl, intrinsics: none, arch: moge}
+  dav2_metric_vkitti_vits_none: {model: dav2_metric_vkitti_vits, intrinsics: none, arch: dav2}
+
+dev_inputs:                  # development runs (plan Section 0.2 and step 1); TBD = filled after step 1
+  depth:
+    unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
+    unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
+    depth_pro_K: outputs/20261210-173203_clean_fm_depth_pro_kitti_dev
+    moge2_vitl_K: outputs/20261210-175748_clean_fm_moge2_vitl_kitti_dev
+    depth_pro_none: outputs/20261215-110325_r2_kitti_depth_pro_none_full_dev
+    moge2_vitl_none: outputs/20261215-115315_r2_kitti_moge2_vitl_none_full_dev
+    dav2_metric_vkitti_vits_none: outputs/20261215-121030_r2_kitti_dav2_metric_vkitti_vits_none_full_dev
+  depth_expected_hashes: outputs/20261212-184623_clean_v0_signals_dev/input_sha256.json   # T0-a
+  flip:                      # R2 dev GPU (722dd55): flip_only on the 4 reused runs, full runs = the depth runs
+    unidepth_v2_vitl_K: outputs/20261215-123412_r2_kitti_unidepth_v2_vitl_kitti_flip_only_dev
+    unidepth_v2_vitl_none: outputs/20261215-122525_r2_kitti_unidepth_v2_vitl_none_flip_only_dev
+    depth_pro_K: outputs/20261215-124302_r2_kitti_depth_pro_kitti_flip_only_dev
+    moge2_vitl_K: outputs/20261215-130903_r2_kitti_moge2_vitl_kitti_flip_only_dev
+    depth_pro_none: outputs/20261215-110325_r2_kitti_depth_pro_none_full_dev
+    moge2_vitl_none: outputs/20261215-115315_r2_kitti_moge2_vitl_none_full_dev
+    dav2_metric_vkitti_vits_none: outputs/20261215-121030_r2_kitti_dav2_metric_vkitti_vits_none_full_dev
+  sigma:                     # V0 sigma runs (same forward pass as the depth runs, V0 verified)
+    unidepth_v2_vitl_K: outputs/20261212-120559_clean_v0_unidepth_kitti_default_dev
+    unidepth_v2_vitl_none: outputs/20261212-115649_clean_v0_unidepth_none_default_dev
+  f1:                        # D-cal rows only (S1)
+    unidepth_v2_vitl_K: outputs/20261210-190835_clean_fm_road_scale_unidepth_v2_vitl_kitti_dev
+    depth_pro_K: outputs/20261210-200923_clean_fm_road_scale_depth_pro_kitti_dev
+    moge2_vitl_K: outputs/20261210-210958_clean_fm_road_scale_moge2_vitl_kitti_dev
+    dav2_metric_vkitti_vits_none: TBD
+  d_a16b_eval: outputs/20261210-220758_clean_fm_road_scale_eval_dev      # T0-d (descriptive)
+
+test_reference:              # existing test runs (E1, e38bf6e); T0-b compares against the E1 headroom run
+  depth:
+    unidepth_v2_vitl_K: outputs/20261208-085117_clean_unidepth_v2_vitl_kitti_full
+    unidepth_v2_vitl_none: outputs/20261208-085515_clean_unidepth_v2_vitl_none_full
+    moge2_vitl_K: outputs/20261208-085909_clean_moge2_vitl_kitti_full
+    moge2_vitl_none: outputs/20261208-090517_clean_moge2_vitl_none_full
+    depth_pro_K: outputs/20261208-091123_clean_depth_pro_kitti_full
+    depth_pro_none: outputs/20261208-092838_clean_depth_pro_none_full
+    dav2_metric_vkitti_vits_none: outputs/20261208-094551_clean_dav2_metric_vkitti_vits_none_full
+  e1_headroom: outputs/20261208-095448_clean_e1_headroom_full
+  e1_method_names:           # method labels of the E1 headroom per_frame.csv
+    unidepth_v2_vitl_K: unidepth_kitti
+    unidepth_v2_vitl_none: unidepth_none
+    moge2_vitl_K: moge_kitti
+    moge2_vitl_none: moge_none
+    depth_pro_K: depthpro_kitti
+    depth_pro_none: depthpro_none
+    dav2_metric_vkitti_vits_none: dav2metric_none
+  t0_tolerance: 1.0e-9
+
+labels:                      # plan Section 3 (D-A23.3, D-A24.3)
+  q80: {metric: abs_rel, above: tau_q80}        # tau_q80 = per-variant KITTI dev 80th percentile (numpy linear)
+  abs015: {metric: abs_rel, above: 0.15}
+  d1_05: {metric: delta1, below: 0.5, descriptive: true}
+  abs010: {metric: abs_rel, above: 0.10, descriptive: true}
+  unstable_min_frac: 0.05
+  primary: [q80, abs015]
+
+failure_types: {min_type_frames: 30, global_types: [scale, affine]}
+
+conditions:                  # as R1 (configs/experiments/r1_ddad_explore.yaml); E3-style rows not run (plan Q3 = A)
+  cal:
+    rows: [unidepth_v2_vitl_K, depth_pro_K, moge2_vitl_K, dav2_metric_vkitti_vits_none]
+    signals: [s1, s3, s7, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  uncal:
+    rows: [unidepth_v2_vitl_none, depth_pro_none, moge2_vitl_none, dav2_metric_vkitti_vits_none]
+    signals: [s3u, s6p, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  best_rule: "lowest KITTI dev mean raw AbsRel among the condition's rows"
+  combo: "logistic regression (l2 = 1) on every condition signal the row has (not all-NaN); frames with a
+          non-finite feature are left out and counted (plan Section 4); dev: leave-one-drive-out AUROC
+          (descriptive); test: fitted once on all usable dev frames, frozen in the constants"
+
+frozen_s3_committee: {unidepth: unidepth_v2_vitl_K, depth_pro: depth_pro_K, moge: moge2_vitl_K,
+                      dav2: dav2_metric_vkitti_vits_none}
+
+rules:                       # plan Section 4
+  H2a: {label: q80, spearman_max: -0.5, ci_upper_below: 0.0, min_pairs: 21}
+  H2b: {ratio_below: 0.5, auroc_min: 0.80, min_dev_pairs: 3}
+  H3a: {negative: [depth_pro_none, moge2_vitl_none], positive: [dav2_metric_vkitti_vits_none]}
+  H3b: {target: unidepth_v2_vitl_none, label: q80, transfer_auroc: 0.70, transfer_ci_lo: 0.60,
+        no_transfer_below: 0.60, secondary_label: abs015}
+  H4: {structure_share_min: 0.50, combo_auroc_below: 0.70, shared_spearman_min: 0.5, shared_min_variants: 3}
+  H5: {affine_share_min: 0.50, struct_auroc_min: 0.70}
+
+ddad_combo:                  # H3b primary row: fitted once on the DDAD development frames (R1 official inputs)
+  r1_config: configs/experiments/r1_ddad_explore.yaml
+  r1_decomp_run: outputs/20261215-024406_r1_ddad_decomp_dev     # official R1 dev runs (docs/r1/r1_dev_log.md)
+  r1_pairs_run: outputs/20261215-025016_r1_ddad_pairs_dev
+  features: [s3u, s6p, s2_full_mean, s2_full_p90, b1_flip_median, b1_flip_p90, b2_lum_mean, b2_lap_var, b2_sat_frac]
+  descriptive_without_b2: true
+
+stats:
+  resamples: 10000           # CLAUDE.md 6.1 (R1 used 2,000)
+  seed: 20261208
+  l2: 1.0
+  crc: {alpha: 0.05, folds: 5, repeats: 20, seed: 20261208}
