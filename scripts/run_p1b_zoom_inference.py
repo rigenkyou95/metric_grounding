@@ -116,10 +116,12 @@ def main() -> int:
     if a.limit:
         frames = frames[:a.limit]
     variants, factors = list(I["variants"]), [float(s) for s in I["zoom_factors"]]
-    for v in variants:
+    stored_git = {}
+    for v in variants:      # completed is required; the E3 DDAD dev runs are dirty-tree (preliminary) runs, recorded
         man = json.loads((REPO / DI["depth_runs"][v] / "manifest.json").read_text(encoding="utf-8"))
-        if man["status"] != "completed" or man["git"]["dirty"]:
-            raise SystemExit(f"{v}: stored depth run is not a completed clean run")
+        if man["status"] != "completed":
+            raise SystemExit(f"{v}: stored depth run is not completed")
+        stored_git[v] = {"commit": man["git"]["commit"], "dirty": man["git"]["dirty"]}
 
     stored_b1 = {}
     for v in variants:
@@ -133,7 +135,7 @@ def main() -> int:
               "zoom_factors": factors, "resolution_level": DI["resolution_level"], "subset_run": str(sdir),
               "subset_sha256": sha256_file(sub_file), "limit": a.limit, "config_file": str(CONFIG.relative_to(REPO)),
               "config_sha256": sha256_file(CONFIG), "inference": DI, "seed": SEED,
-              "guard_extra_patterns": list(EXTRA_PATTERNS)}
+              "guard_extra_patterns": list(EXTRA_PATTERNS), "stored_depth_runs_git": stored_git}
     run_dir = make_run_dir(REPO / paths["outputs_root"], name)
     dump_yaml(config, run_dir / "config.yaml")
     log = logging.getLogger("p1b_zoom")
