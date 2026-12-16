@@ -252,3 +252,24 @@ def test_within_group_median_spearman():
     y = np.array([1, 2, 3, 3, 2, 1, 1, 2, 3.0])
     med, per = a0.within_group_median_spearman(x, y, list("aaabbbccc"), ["a", "b"])
     assert per == {"a": 1.0, "b": -1.0} and med == 0.0
+
+
+def test_i4_leverarm_corrected_removes_offset():
+    rng = np.random.default_rng(3)
+    h, w = 40, 60
+    ann = np.zeros((h, w))
+    ann[5:35, 5:55] = rng.uniform(5.0, 40.0, (30, 50))
+    raw = np.zeros((h, w))
+    raw[4:34, 4:54] = ann[5:35, 5:55] + 0.3          # raw[y, x] = ann[y + 1, x + 1] + 0.3 (Velodyne x vs camera Z)
+    pred = np.where(ann > 0, 1.0, 10.0) * rng.uniform(0.8, 1.2, (h, w)) * 7.0
+    base = np.ones((h, w), dtype=bool)
+    out = a0.i4_leverarm_corrected(pred, raw, ann, base, 1.0, 80.0, 50, (1, 1))
+    assert abs(out["delta"] + 0.3) < 1e-12
+    rc = np.where(raw > 0, raw - 0.3, 0.0)
+    v = (rc > 1) & (rc < 80)
+    assert out["n_raw_corr"] == int(v.sum())
+    assert abs(out["ars_raw_corr"] - a0.abs_rel_scale(pred[v], rc[v])[0]) < 1e-15
+    ref = a0.i4_family(pred, raw, ann, base, 1.0, 80.0, 0.1, 50, (1, 1))
+    assert abs(out["I4_corr"] - ref["ars_ann"] / out["ars_raw_corr"]) < 1e-15
+    empty = a0.i4_leverarm_corrected(pred, raw, np.zeros((h, w)), base, 1.0, 80.0, 50, (1, 1))
+    assert np.isnan(empty["delta"]) and np.isnan(empty["I4_corr"])

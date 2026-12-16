@@ -378,3 +378,34 @@ def a0_1_verdict(share_r: float, share_g: float, i4_median: float) -> str:
     if share_r >= 0.5 and i4_median >= 0.7:
         return "pass"
     return "partial"
+
+
+def i4_leverarm_corrected(pred: np.ndarray, raw: np.ndarray, ann: np.ndarray, base: np.ndarray, lo: float,
+                          hi: float, min_pixels: int, ann_shift: Tuple[int, int] = (1, 1)) -> Dict[str, float]:
+    """Post-hoc diagnostic (user 2026-12-16, not part of any verdict): I4 after removing the lever-arm offset.
+
+    The raw GT stores Velodyne x, the annotated GT camera Z. ``delta`` = median(ann[y + dy, x + dx] - raw[y, x])
+    over the raw-valid pixels with an annotated value > 0 at ``ann_shift`` (as in ``alignment_stats``). The
+    corrected raw map is raw + delta where raw > 0; V_raw is recomputed on it (lo < raw + delta < hi). I4_corr =
+    AbsRel_scale(pred, ann on V_ann) / AbsRel_scale(pred, raw + delta on the corrected V_raw), each with its own
+    oracle scale, exactly as I4 in ``i4_family``.
+    """
+    nan = float("nan")
+    raw = np.asarray(raw, dtype=np.float64)
+    ann = np.asarray(ann, dtype=np.float64)
+    v_raw = base & (raw > lo) & (raw < hi)
+    st = alignment_stats(raw, ann, v_raw, max(abs(int(ann_shift[0])), abs(int(ann_shift[1]))))
+    delta = st[(int(ann_shift[0]), int(ann_shift[1]))]["med_diff"]
+    out = {"delta": delta, "n_raw_corr": 0, "ars_raw_corr": nan, "I4_corr": nan}
+    if not np.isfinite(delta):
+        return out
+    raw_c = np.where(raw > 0, raw + delta, 0.0)
+    v_rc = base & (raw_c > lo) & (raw_c < hi)
+    v_ann = base & (ann > lo) & (ann < hi)
+    out["n_raw_corr"] = int(v_rc.sum())
+    if out["n_raw_corr"] < min_pixels:
+        return out
+    out["ars_raw_corr"] = abs_rel_scale(pred[v_rc], raw_c[v_rc], lo, hi)[0]
+    if int(v_ann.sum()) >= min_pixels:
+        out["I4_corr"] = _ratio(abs_rel_scale(pred[v_ann], ann[v_ann], lo, hi)[0], out["ars_raw_corr"])
+    return out
