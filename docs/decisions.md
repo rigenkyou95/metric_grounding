@@ -565,3 +565,38 @@ parts it supersedes are named below.
 Research-statement check (D-A19a): serves the core question (sub-question 1 reliability, sub-question 3 a transferable
 acceptance rule); P1c includes a cross-dataset transfer test, so it does not drift toward error reduction. Not off the
 main line.
+
+## 2026-12-16: D-A28 direction after P1: physics-consistency verification (A) with deployment-level scale acceptance (C), A0 pre-checks first (status: accepted, user 2026-12-16)
+
+Basis: `docs/replanning_after_p1.md` (stage review after P1; revised with the user's corrections of 2026-12-16).
+P1 is complete (P1a gate failed; sigma direction undetermined; P1b-lite crop route killed; P1c exploratory positive
+for UniDepthV2 +K only, weakened by diagnostics, `docs/p1/p1c_results.md`, 6feeb36, closed by the user). No audit paper
+(D-A27.5 stands).
+- **D-A28.1 (route, Q1):** one paper combining C (deployment-level metric-scale acceptance from road geometry and the
+  mounting height) and A (verification by cross-task multi-view geometric constraints: optical flow, epipolar geometry,
+  mounting height). C alone is judged RA-L level and is not pursued first. Wording: flow is itself a learned model, so
+  A is not described as "independent of learned priors"; common failures of flow and depth are checked explicitly.
+  B (monitor adaptation with geometric pseudo-labels) only after A holds.
+- **D-A28.2 (first stage, Q4):** A0 = two 0-GPU, no-download pre-checks, target 3–4 days, plan
+  `docs/a0/a0_precheck_plan.md`: A0-1 visual and indicator check of the UniDepthV2+K common hard frames (real structural
+  error vs LiDAR / dynamic-object / calibration GT artefacts; KITTI also against the official annotated depth); A0-2
+  minimal structure-branch probe on the stored KITTI dev SEA-RAFT flow (`20261208-221505_clean_flow_dev`). Both pass ->
+  write the C + A pilot plan (dev only; deadline provisionally 2026-12-31, fixed after A0). Either fails -> re-frame at
+  the mid-February decision point under D-A27.5; C is not done alone.
+- **D-A28.3 (two binding changes to C, written into the pilot plan after A0):** (a) no a-priori "not applicable"
+  declaration for any model (that would use GT); a GT-free road-coplanarity test (`f1_sigma` and similar) is the first
+  gate; (b) the model-dependent systematic anchor offset delta_sys (about ±0.03 after full scene / drive aggregation,
+  p90 error 0.06–0.10) must be handled explicitly (compound tolerance, a near-field road-scale verification scope, or a
+  demonstration that the flow plane removes it); a plain SPRT is not acceptable.
+- **D-A28.4 (labels, Q2):** acceptance targets use absolute tolerances at deployment level (|log scale error| <= eps,
+  error rate <= alpha); per-variant percentile labels are descriptive only.
+- **D-A28.5 (anchor, Q3):** development uses the mounting height only (RGB + calibration); CAN vehicle speed is left for
+  nuScenes. The `odo_*` exception of CLAUDE.md Section 6 is not extended.
+- **D-A28.6 (venue, Q5):** target CVPR 2028, confirmed at the mid-February decision point; ICCV 2027 is not attempted.
+- **D-A28.7:** the D-A27.5 hard stop of 2026-12-29 is superseded by the A0 schedule above; the P1 pilot is closed.
+  New experiments other than A0 stay paused; no nuScenes download and no R3' until the pilot passes.
+
+Research-statement check (D-A19a): serves the core question; sub-question 1 (when a metric-depth output is reliable),
+sub-question 2 (deployment conditions under which the anchor or the structure check flags it) and sub-question 3
+(absolute-tolerance acceptance rules with error control). The "recalibrate" branch of C produces a correction only as a
+by-product of the acceptance decision; it is not a claim. Not off the main line.
