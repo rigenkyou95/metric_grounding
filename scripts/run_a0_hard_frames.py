@@ -487,7 +487,7 @@ def main() -> int:
             for g in ("failure", "control", "control_with_fallback"):
                 gs = ("control", "control_fallback") if g == "control_with_fallback" else (g,)
                 rs = [r for r in samp_rows if r["dataset"] == ds and r["group"] in gs]
-                ind_sum[f"{ds}_{g}"] = {"frames": len(rs), **{k: med([r[k] for r in rs])
+                ind_sum[f"{ds}_{g}"] = {"frames": len(rs), **{k: med([r.get(k, "") for r in rs])
                                                               for k in ("I1", "I2", "I3", "disc_frac_all",
                                                                         "far_frac_all", "i4_I4", "i4_I4b",
                                                                         "i4_I4b_nb")

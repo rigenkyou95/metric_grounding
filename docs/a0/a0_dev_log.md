@@ -83,3 +83,15 @@ drives.
 | 0042 | 1.15 | -0.318 m | 0.350 | 0.278 | 0.199 |
 
 On every drive, both the de-biased agreement and the hit count pick (1, 1); pooled: not blocked.
+
+## 3. Official runs (2026-12-16)
+
+| Run | Commit | Status | Note |
+|---|---|---|---|
+| `outputs/20261216-140823_a0_hard_frames_dev` | a4a5a02 (clean) | failed | 102 panels and per-frame computation finished; the summary step raised `KeyError: 'i4_I4'` for sampled KITTI frames without an annotated map (first / last 5 frames of a drive). Kept, not used. |
+| `outputs/20261216-141248_a0_epipolar_signals_dev` | a4a5a02 (clean) | completed | 89,404 rows; GT guard: no blocked open, evaluation package not imported |
+| `outputs/20261216-142421_a0_epipolar_eval_dev` | a4a5a02 (clean) | completed | |
+
+Fix (user approval 2026-12-16): `scripts/run_a0_hard_frames.py` L490 reads `r.get(k, "")` instead of `r[k]` in the
+sample-indicator summary (missing values are skipped by the median). Nothing else changed; A0-1 is re-run on the
+new clean commit.
