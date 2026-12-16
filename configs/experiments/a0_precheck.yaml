@@ -1,0 +1,108 @@
+# A0: two 0-GPU pre-checks of candidate A (plan docs/a0/a0_precheck_plan.md v2, D-A28). Exploratory.
+# Development data only (DDAD dev, KITTI dev); no GPU, no download, no test split.
+
+name: a0_precheck
+plan: docs/a0/a0_precheck_plan.md
+dev_log: docs/a0/a0_dev_log.md
+decision: D-A28
+seed: 20261208
+
+variants:                    # KITTI and DDAD variant names (R2 / R1)
+  main: unidepth_v2_vitl_K
+  cross: [depth_pro_K, moge2_vitl_none, dav2_metric_vkitti_vits_none]   # plan 2, cross-architecture
+  all: [unidepth_v2_vitl_K, unidepth_v2_vitl_none, depth_pro_K, moge2_vitl_K, depth_pro_none,
+        moge2_vitl_none, dav2_metric_vkitti_vits_none]
+
+hard_frames:                 # plan 2 and 3 (evaluation side, CPU)
+  min_votes: 2               # >= 2 of the 3 cross variants above their own dev q80 of abs_rel_scale
+  cross_quantile: 80         # numpy linear percentile over the dev frames of the dataset
+  expected:                  # draft counts (plan 2); the run stops if the rule gives other numbers
+    ddad: {structure: 832, hard: 725, scenes: 36}
+    kitti: {structure: 30, hard: 29, drives: 2}
+  sample:
+    ddad_per_scene: 1        # failure group: 1 random hard frame per scene; control: 1 random non-q80 frame
+    kitti_failure: 15        # 29 hard frames, equally spaced in time per drive, largest-remainder allocation
+    user_subset: 26          # 13 failure + 13 control, hashes only
+  ddad:
+    labels_run: outputs/20261215-024406_r1_ddad_decomp_dev     # range r80
+    range: {lo: 1.0, hi: 80.0, hi_inclusive: false}
+    constants: configs/experiments/e3_ddad_v1_constants.json   # frozen tau_q80
+    frames_run: outputs/20261213-004712_ddad_frames_prelim
+    gt_run: outputs/20261213-004722_ddad_gt_prelim
+    depth_runs:
+      unidepth_v2_vitl_K: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+      unidepth_v2_vitl_none: outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev
+      depth_pro_K: outputs/20261213-061115_e3_ddad_depth_pro_K_dev
+      moge2_vitl_K: outputs/20261213-091812_e3_ddad_moge2_vitl_K_dev
+      dav2_metric_vkitti_vits_none: outputs/20261213-104641_e3_ddad_dav2_metric_vkitti_vits_none_dev
+      depth_pro_none: outputs/20261213-114124_e3_ddad_depth_pro_none_dev
+      moge2_vitl_none: outputs/20261213-140425_e3_ddad_moge2_vitl_none_dev
+  kitti:
+    labels_run: outputs/20261215-155950_r2_kitti_eval_dev
+    constants: configs/experiments/r2_kitti_v1_constants.json
+    gt_cache: outputs/20261208-171014_clean_gt_cache          # monodepth2.npz per drive
+    peer_top_fraction: 0.20  # group (b): abs_rel_scale top 20 % over all 7 drives (numpy linear q80)
+    sensitivity_abs_rel_scale: 0.08434007621945167            # DDAD UniDepthV2+K tau_q80
+  indicators:                # plan 3.3
+    top_fraction: 0.10       # T = the ceil(0.1 n) largest |r| (stable sort)
+    disc_window: 5           # I1: another GT pixel in the 5 x 5 window with depth ratio > 1.25
+    disc_ratio: 1.25
+    bleed_ratio: 1.25        # I2: gt / (s* pred) > 1.25 (prediction >= 25 % closer)
+    far_m: 40.0              # I3
+    min_pixels: 50
+    align_shift: 1           # T0-ann: shifts in [-1, 1]^2, raw[y, x] paired with ann[y + dy, x + dx]
+    align_tol_m: 0.05        # agreement: |ann - raw - frame median(ann - raw)| < 0.05 m (raw = Velodyne x,
+                             # ann = camera Z: a lever-arm offset of about -0.3 m; user 2026-12-16)
+    ann_shift: [1, 1]        # expected: monodepth2 GT writes (round(u) - 1, round(v) - 1), so raw[y, x] ~ ann[y+1, x+1];
+                             # pixel-paired I4b / I4_inter / delete_effect use it; unless T0-ann's best shift
+                             # (de-biased agreement) and hit-count argmax both equal it, they are blanked / flagged
+  panels:
+    residual_clip: 0.5       # colour range of signed log residuals
+
+epipolar:                    # plan 4 (A0-2, KITTI dev only)
+  seq_inputs: outputs/20261208-212106_clean_seq_inputs_dev       # frames.txt
+  frames: 3193
+  flow_run: outputs/20261208-221505_clean_flow_dev                # T7 clean flow (20f9fab)
+  depth_runs:                # r2_kitti_v1.yaml dev_inputs.depth
+    unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev
+    unidepth_v2_vitl_none: outputs/20261210-171550_clean_fm_unidepth_v2_vitl_none_dev
+    depth_pro_K: outputs/20261210-173203_clean_fm_depth_pro_kitti_dev
+    moge2_vitl_K: outputs/20261210-175748_clean_fm_moge2_vitl_kitti_dev
+    depth_pro_none: outputs/20261215-110325_r2_kitti_depth_pro_none_full_dev
+    moge2_vitl_none: outputs/20261215-115315_r2_kitti_moge2_vitl_none_full_dev
+    dav2_metric_vkitti_vits_none: outputs/20261215-121030_r2_kitti_dav2_metric_vkitti_vits_none_full_dev
+  gaps: [1, 2, 3, 5]
+  primary_gap: 2
+  geometry_gaps: [2]         # per-point geometry files are stored for these gaps only (evaluation input)
+  method:                    # plan 4.1
+    cycle_max_px: 1.0
+    min_flow_px: 0.5
+    ransac_px: 1.0
+    ransac_conf: 0.999
+    min_parallax_deg: 1.0
+    abstain:                 # GT-free, any one -> abstain
+      flow_median_px: 1.0    # median |flow| over all grid points (as pairs.csv)
+      min_consistent: 100
+      min_inliers: 50
+      min_well_conditioned: 50
+  eval:                      # plan 4.2 / 4.3 (evaluation side)
+    gt_range: {lo: 1.0, hi: 80.0}        # exact raw-GT hits on the grid, 1 < gt < 80, no interpolation
+    min_paired: 10           # |P| >= 10 for E1 / E4 / P4 and abs_rel_oracle_s_wc (user 2026-12-16)
+    top_fraction: 0.10
+    parallax_bins_deg: [1, 2, 4, 8]      # [1,2) [2,4) [4,8) [8,inf)
+    epipole_bins_px: [0, 100, 200, 400]  # [0,100) ... [400,inf)
+    min_bin_points: 10
+    labels_run: outputs/20261215-155950_r2_kitti_eval_dev
+    constants: configs/experiments/r2_kitti_v1_constants.json
+    signals_run: outputs/20261215-160240_r2_kitti_signals_dev     # b1_flip_median
+    gt_cache: outputs/20261208-171014_clean_gt_cache
+  criteria:
+    p1_rho: 0.30
+    p1_min_variants: 4
+    p2_share: 0.30           # judged on the main variant; all variants reported
+    p3_rho: 0.30
+    p3_margin: 0.10
+    p3_drive_min_frames: 20
+    p3_drive_min_fraction: 0.30
+    p3_min_drives: 4
+    p4_ratio: 0.50
