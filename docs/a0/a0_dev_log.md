@@ -92,6 +92,7 @@ On every drive, both the de-biased agreement and the hit count pick (1, 1); pool
 | `outputs/20261216-141248_a0_epipolar_signals_dev` | a4a5a02 (clean) | completed | 89,404 rows; GT guard: no blocked open, evaluation package not imported |
 | `outputs/20261216-142421_a0_epipolar_eval_dev` | a4a5a02 (clean) | completed | verdict fail (P1 met; P2, P3 within-drive, P4 not met) |
 | `outputs/20261216-142718_a0_hard_frames_dev` | 79933f1 (clean) | completed | official A0-1 run; T0 max diff 0.0 (3,225 frames); T0-ann best shift (1, 1), not blocked |
+| `outputs/20261216-151112_a0_leverarm_diag_dev` | 2c87923 (clean) | completed | post-hoc lever-arm diagnostic on the A0-1 run (not part of the verdict); I4 integrity max diff 0.0 (3,123 frames) |
 
 Fix (user approval 2026-12-16): `scripts/run_a0_hard_frames.py` L490 reads `r.get(k, "")` instead of `r[k]` in the
 sample-indicator summary (missing values are skipped by the median). Nothing else changed; A0-1 is re-run on the
