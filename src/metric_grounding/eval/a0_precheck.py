@@ -409,3 +409,33 @@ def i4_leverarm_corrected(pred: np.ndarray, raw: np.ndarray, ann: np.ndarray, ba
     if int(v_ann.sum()) >= min_pixels:
         out["I4_corr"] = _ratio(abs_rel_scale(pred[v_ann], ann[v_ann], lo, hi)[0], out["ars_raw_corr"])
     return out
+
+
+CODE_CLASSES = ("R", "G", "U")
+
+
+def effective_class(primary: str, dominant: str) -> str:
+    """Plan 3.4 / 3.5: R, G and U count as themselves; M counts as its dominant class (R or G). An M without
+    a valid dominant class, or an unknown primary code, counts as U."""
+    p, d = primary.strip().upper(), dominant.strip().upper()
+    if p in CODE_CLASSES:
+        return p
+    if p == "M" and d in ("R", "G"):
+        return d
+    return "U"
+
+
+def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float:
+    """Cohen's kappa for two raters over the same items (unweighted). NaN for no items; 1.0 when both raters
+    use a single identical category (chance agreement 1)."""
+    if len(a) != len(b):
+        raise ValueError("raters must code the same items")
+    n = len(a)
+    if n == 0:
+        return float("nan")
+    po = sum(x == y for x, y in zip(a, b)) / n
+    cats = set(a) | set(b)
+    pe = sum((list(a).count(c) / n) * (list(b).count(c) / n) for c in cats)
+    if pe >= 1.0:
+        return 1.0
+    return float((po - pe) / (1.0 - pe))

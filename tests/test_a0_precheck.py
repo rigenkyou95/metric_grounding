@@ -273,3 +273,24 @@ def test_i4_leverarm_corrected_removes_offset():
     assert abs(out["I4_corr"] - ref["ars_ann"] / out["ars_raw_corr"]) < 1e-15
     empty = a0.i4_leverarm_corrected(pred, raw, np.zeros((h, w)), base, 1.0, 80.0, 50, (1, 1))
     assert np.isnan(empty["delta"]) and np.isnan(empty["I4_corr"])
+
+
+def test_effective_class():
+    assert a0.effective_class("R", "") == "R"
+    assert a0.effective_class("g", "") == "G"
+    assert a0.effective_class("U", "") == "U"
+    assert a0.effective_class("M", "R") == "R"
+    assert a0.effective_class("M", "g") == "G"
+    assert a0.effective_class("M", "") == "U"
+    assert a0.effective_class("X", "R") == "U"
+
+
+def test_cohen_kappa_hand_computed():
+    # 4 items: agreement 3/4; rater a R,R,G,G; rater b R,G,G,G -> pe = 0.5*0.25 + 0.5*0.75 = 0.5
+    assert abs(a0.cohen_kappa(["R", "R", "G", "G"], ["R", "G", "G", "G"]) - 0.5) < 1e-15
+    assert a0.cohen_kappa(["R", "G"], ["R", "G"]) == 1.0
+    assert a0.cohen_kappa(["R", "R"], ["R", "R"]) == 1.0
+    assert abs(a0.cohen_kappa(["R", "G"], ["G", "R"]) - (-1.0)) < 1e-15
+    assert np.isnan(a0.cohen_kappa([], []))
+    with pytest.raises(ValueError):
+        a0.cohen_kappa(["R"], ["R", "G"])

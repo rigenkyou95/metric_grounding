@@ -93,7 +93,17 @@ On every drive, both the de-biased agreement and the hit count pick (1, 1); pool
 | `outputs/20261216-142421_a0_epipolar_eval_dev` | a4a5a02 (clean) | completed | verdict fail (P1 met; P2, P3 within-drive, P4 not met) |
 | `outputs/20261216-142718_a0_hard_frames_dev` | 79933f1 (clean) | completed | official A0-1 run; T0 max diff 0.0 (3,225 frames); T0-ann best shift (1, 1), not blocked |
 | `outputs/20261216-151112_a0_leverarm_diag_dev` | 2c87923 (clean) | completed | post-hoc lever-arm diagnostic on the A0-1 run (not part of the verdict); I4 integrity max diff 0.0 (3,123 frames) |
+| `outputs/20261217-161627_a0_coding_merge_prelim` | 95fbc33 + uncommitted merge script (dirty) | completed | preliminary blind-coding merge; superseded by the clean re-run below |
 
 Fix (user approval 2026-12-16): `scripts/run_a0_hard_frames.py` L490 reads `r.get(k, "")` instead of `r[k]` in the
 sample-indicator summary (missing values are skipped by the median). Nothing else changed; A0-1 is re-run on the
 new clean commit.
+
+## 4. Blind coding (2026-12-16 / 17)
+
+- Claude coded all 102 panels without opening `sealed_groups.csv`; the file was sealed before the user's codes
+  arrived (SHA256 `917c118f...`, `docs/a0/coding/a0_claude_codes_102.csv`).
+- The user coded the 26-frame subset independently (`docs/a0/coding/a0_user_codes_26.csv`; line endings converted
+  from CRLF to LF, content unchanged).
+- `scripts/run_a0_coding_merge.py` reads both code sets, then unseals the groups, computes agreement (effective
+  class, Cohen kappa) and class shares, and applies the plan-3.5 rule. Results: `docs/a0/a0_precheck_results.md`.

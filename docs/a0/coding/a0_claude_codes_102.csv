@@ -1,0 +1,103 @@
+hash,dataset,primary,dominant,sub,notes
+03c28395ea82945a,kitti,M,R,far background (building facade) + vegetation/thin poles,cyan on building facade persists with annotated GT; red/cyan streaks at trunks and poles partly bleeding
+041cbd57f794a653,ddad,R,,vegetation + far background,mixed-sign errors in hedges/trees and far building silhouettes; overpass edge
+09e5f7d0a52a1f11,ddad,R,,occlusion boundary + far background,red band at ground/background transition (pred blurs to far); cyan at truck and car edges
+0b07857fb743c5b4,ddad,R,,vegetation,cyan in tree canopies (LiDAR through foliage); small cyan strip at pole (possible bleeding); wet road
+0b28cda961cac135,ddad,R,,thin structure + far background + vegetation,red band at treeline base; red on sign/utility poles (pred misses thin poles); cyan right vegetation
+0b6013829d1e0ed2,ddad,R,,vegetation + far background,red at hedge bases and cyan on hedge tops; cyan on far buildings and overpass
+0bf0e380392eeef6,kitti,R,,fence/transparent + vegetation,cyan on right building behind metal fence persists with annotated GT; red on trees and far background partly persists
+155b7f1058a6c981,kitti,G,,occlusion bleeding,alternating red/cyan streaks on thin tree stakes and cyan on car roof edges; mostly removed in annotated GT
+16701f92a023c4cb,kitti,M,G,occlusion bleeding + far background,cyan on pole and car edges removed in annotated GT; red on far billboard persists
+1af2e2f7768f2059,ddad,M,R,fence/transparent + occlusion boundary,cyan on see-through fence/railing at right and on overpass beams; cyan at truck and taxi edges (possible bleeding)
+1e0e744a51c7aeed,ddad,R,,vegetation + thin structure,red on left trees; cyan on pillar edges; red along guardrail
+1f4750c78e58af75,ddad,R,,thin structure + fence + vegetation,red on traffic cones (pred misses thin cones); cyan on see-through fence; red canopy rows; cyan van side
+1f82c47b6c7c398b,ddad,R,,glass/reflective + far background,cyan on dark glossy car; red/cyan on far trees and building facades
+1fed12f98bedd78d,ddad,R,,vegetation + far background,cyan on roadside grass/shrubs and right trees; red band at far road/treeline
+248f154b51646be8,kitti,R,,far background,large red area on right far ground/hedges (pred drifts to far); reduced but still positive with annotated GT; blobs around tree and parked cars
+254bf964571adf82,ddad,R,,thin structure + fence,red on left fence/railings; cyan on pillars and signal poles; overpass underside rows
+25d9cf932c9aca4c,ddad,R,,far background + vegetation,red on far brick facade and canopy rows; cyan on car outlines and trunks (partly boundary)
+2670db46e0d42a00,ddad,M,G,occlusion bleeding + far background,red spill beside the lead van and cyan on the signal pole (viewpoint bleeding); cyan/red on far parked cars and trees; rain
+2d6d96efe613ed22,kitti,M,G,occlusion bleeding + far background,cyan on van outline and red on tree stakes mostly deleted in annotated GT; far-left background stays positive
+2f4b7dfce81b73a5,kitti,R,,far background + thin structure,red band on far background persists with annotated GT; cyan on fence posts; building wall slightly negative in both
+32bd5d1edbe64b90,kitti,G,,occlusion bleeding,cyan on sign post / tree stakes and car roof; red on thin trunks; mostly gone with annotated GT
+32e83c0771d8fb0e,ddad,R,,vegetation,red/cyan in roadside grass and shrubs at left; cyan on right tree mass
+3494234006b40c32,ddad,R,,far background + thin structure,red on far building facades and signboards under the overpass; cyan on pillars and poles; wet road
+3c17965f1287e524,ddad,R,,far background (pillars predicted as background),pred places overpass pillars at background depth (red); cyan on signal pole
+3cb12c26567030ab,kitti,M,R,glass/reflective + occlusion bleeding,cyan on car windows (LiDAR through glass) and positive residual on house wall persist; red outlines around car boundaries partly removed in annotated GT
+3d8741bffbe91f4e,kitti,G,,occlusion bleeding,alternating cyan/red streaks on thin tree stakes and cyan on white box; mostly removed in annotated GT (a few stakes remain)
+3dc10117bf771a32,ddad,R,,vegetation,red on roadside shrubs and canopy rows; cyan on truck side at grazing angle
+3de68d296d7f3dd7,ddad,R,,vegetation,cyan throughout tree canopies (dappled shade); red on left houses
+3e00e51eb6ee8f95,ddad,M,R,vegetation + moving object,large cyan area on right trees; pedestrian shows red left edge and cyan body (LiDAR/camera timing offset on a moving person)
+3fd4af3b4eda7ecd,kitti,R,,far background + vegetation,red on far-left ground/vegetation band and guardrail line; cyan on right hedges; both persist with annotated GT
+43f078c944575150,kitti,G,,occlusion bleeding,cyan/red streaks on thin tree stakes and cyan on car roof edge; largely removed in annotated GT
+45a84fe7e87a169c,kitti,R,,far background + vegetation,red band on far ground/shrubs; cyan on right wall/hedge; no annotated map
+48ceedad20d28fef,ddad,R,,vegetation + far background,red on far trees/hedges at right; cyan strip at bus front edge (possible bleeding); overpass rows
+493a46f0123197a5,ddad,R,,vegetation + far background,cyan throughout tree canopies and on trunks; red on far facades and street end
+4a26ae579ac8c4e2,ddad,R,,thin structure,cyan on barricades/cones and on the traffic officer; red on far building band and tree edges
+4a65304ba5b260e1,ddad,R,,vegetation + thin structure,red/cyan in roadside shrubs; red on truck trailer frame (see-through structure)
+4fcf9e1770410ce0,kitti,M,G,occlusion bleeding + far background,cyan/red streaks on tree stakes and cyan car roof removed in annotated GT; red far car and blue house persist
+55698907fef05e41,ddad,M,G,occlusion bleeding + far background,cyan on the edges of the lead car and the adjacent pickup (background points on vehicle pixels) and scan rows on the pickup side; red on far trees and poles
+5932ef6ae11b990f,ddad,R,,vegetation,cyan on right tree mass; red at grass/tree base; small left trees
+5973b021bb8114be,ddad,M,R,vegetation + moving object,cyan on right trees and red on far treeline; pedestrian with red edge and cyan body (timing offset)
+5a6623f8d0d94c8f,kitti,R,,vegetation + far background,red on far-left vegetation band and cyan on right tree mass; both persist with annotated GT
+5c335cdf34d0067d,kitti,G,,occlusion bleeding,cyan/red streaks on tree stakes and cyan along car roof; largely gone with annotated GT
+5d0785323e1c7a8a,ddad,M,R,vegetation + thin structure + moving objects,cyan in tree canopy; red on far signs/poles; walking pedestrians outlined red/cyan; red on near object at right edge
+5d54aa4a03923b25,ddad,R,,vegetation,cyan/red in roadside shrubs and trees; red on container edge; scattered cyan returns on the wet road (possible reflection artefacts)
+5fa03628a2a08969,kitti,R,,far background + vegetation,red on far-left buildings/cars band and on the tree; positive hedge at right; persists with annotated GT
+62e9470e7667682f,ddad,R,,vegetation,cyan throughout right tree mass and on trees ahead; cyan at lead-car edge and on the median; red on far-left facades
+63dc49dbc0972f91,kitti,G,,occlusion bleeding,cyan/red streaks on tree stakes and on the truck edge; mostly removed in annotated GT (truck side stays mildly positive)
+6717d3ffadc9c803,ddad,R,,vegetation,cyan/red in right shrubs and trees; red along hedge line behind guardrail; cyan on overpass underside
+69b30a6c468a5127,kitti,M,R,far background (vegetation) + thin structure,red on far-left tree line and cyan along guardrail; with annotated GT the band is weaker but still positive
+6f3a03118111e591,ddad,R,,vegetation,red/cyan throughout left trees; cyan on guardrail and far vehicles
+71aaa04592bba1fa,kitti,M,R,far background (vegetation) + thin structure,red on far-left tree line and cyan along guardrail; weaker but still positive with annotated GT
+72d3dbe7e4800880,ddad,R,,vegetation + far background,red on far-left grass/tree band; red/cyan in right trees; cyan on far road centre
+73332bc1d8bf8bed,kitti,M,G,far background + occlusion bleeding,red on far buildings/cars band and streaks on tree stakes; both largely neutral with annotated GT
+75b574374bae1ca0,ddad,R,,vegetation + thin structure + far background,red on far buildings behind the bush and cyan at bush boundary; cyan on truck trailer frame and container edges
+77456ae8841a3ffc,ddad,M,R,vegetation + moving objects,cyan in tree canopies and on poles; walking pedestrians and car edges outlined red/cyan
+7b47357aa7ba5449,kitti,M,G,occlusion bleeding + far background,cyan/red streaks on tree stakes and truck edge removed in annotated GT; far band stays positive
+7b6cc7c9264fd281,kitti,M,R,far background + occlusion bleeding,far band red and right building/fence negative persist with annotated GT; tree-stake streaks removed
+7de5e0d8ebe13aa5,ddad,M,R,glass/reflective + occlusion bleeding,cyan on lead car rear window (sun glare) and on its right edge; cyan on adjacent pickup edge; pedestrian outline; red on far trees
+816d6636aea4d7c8,ddad,R,,vegetation,cyan/red throughout tree canopies and shrubs; red on far house
+8176986da0f31f9d,ddad,R,,vegetation,cyan on right shrubs/trees and red on hedge line; overpass underside row
+88dd39b4e55d33ce,ddad,R,,thin structure + fence,red on bollards (pred misses thin posts); cyan on see-through railing at left; red on tree edge
+89e4efd5043cbbc7,kitti,M,R,far background + thin structure,red band on far horizon/vegetation and red on sign pole; cyan along right guardrail; pole and right-side residual persist with annotated GT
+8e8cb86287256988,ddad,M,R,occlusion boundary + vegetation + thin structure,cyan on motorcyclist body with red silhouette edges (near-object boundary); cyan in trees and on poles; red on far-left buildings
+8fa5be73271b6bf5,ddad,R,,thin structure + vegetation + occlusion boundary,red on truck left edge and poles; red on hedge/tree base; cyan on overpass rows and far-right foliage
+8fa8a4b2e4c7a0ca,kitti,R,,vegetation + thin structure,red/cyan on shrubs and bicycles in front of houses and on far parked car; residual persists with annotated GT
+9008ab46a1ef09c7,ddad,R,,vegetation,dense cyan over right tree canopy (pred nearer); red on far poles and tree trunks
+935601dfc2c5f5e3,ddad,M,R,occlusion boundary + moving objects + vegetation,cyan on cart top and worker body with red silhouette edges; cyan/red in left tree
+963fbfa896412c8f,ddad,M,R,vegetation + moving objects,red on far-right trees and buildings; cyan in left trees; walking pedestrian outlined red/cyan
+96754bf4d9311502,ddad,R,,vegetation + thin structure,cyan in left trees/shrubs and red at hedge base; cyan/red along right guardrail; rain scene with GT dropouts
+97e8bc412deea5e4,ddad,R,,vegetation,cyan over left tree canopy and red in roadside shrubs; cyan on container trailer side; red on truck edges
+9a68120077db0427,ddad,R,,vegetation + thin structure,red/cyan in left trees and hedge; red/cyan on see-through barrier fence and cones at right; cyan on overpass rows
+a16ff6fc41c6f4b6,ddad,M,R,vegetation + occlusion boundary/bleeding,red band at bus left edge and wide cyan band at bus right edge (likely LiDAR-camera parallax); cyan over right shrubs/trees; mixed
+a543b7a9293816a6,kitti,R,,far background + thin structure,red on far vegetation under bridge and red/cyan along left guardrail; persists with annotated GT
+a7cb71669e265880,ddad,R,,vegetation,cyan throughout tree canopies and on trunks; red on far vehicle top and cone
+a96eedf157c38628,ddad,M,G,moving object + vegetation,large red smear trailing the crossing car (likely motion between LiDAR sweep and exposure); cyan in right trees and on cyclist
+ab653813c65a012f,ddad,R,,glass/reflective + thin structure + vegetation,cyan through van windows (LiDAR hits interior); red at van edge and on cones; red/cyan on left vegetation; cyan on right fence
+ad0812597cbf6427,ddad,R,,vegetation + thin structure,red/cyan in left grasses and trees; cyan on lamp post; red on truck edges
+b459fd141f7cbc2b,kitti,G,,occlusion bleeding,cyan/red streaks on tree stakes and wide cyan band along near-car edge; far-band red; nearly all neutral with annotated GT
+ba184c6026287cdb,ddad,R,,vegetation + far background,cyan/red in left trees and shrubs; red on far buildings through the gap; red/cyan along right curb; wet road
+bceef8bb314dd01d,ddad,R,,vegetation,cyan/red across tree canopies and shrubs; red on far-right tree; cyan on parked-car edges
+bd3988e23a87d24c,ddad,R,,vegetation + thin structure,cyan on trees and poles; red/cyan on construction barriers and cones; red on left shrubs
+c2e7a8e48582da53,ddad,M,G,occlusion bleeding + moving objects + vegetation,wide cyan region on near-left truck/wall where LiDAR points see past its edge (parallax); red/cyan on walking pedestrians and car; cyan on far trees
+d03e60109e8bb7bc,ddad,R,,vegetation + far background,red/cyan throughout right shrubs and trees; cyan on left trees and overpass pillar rows
+d737ee63df14afd1,ddad,R,,vegetation,dense cyan over right tree canopies and cyan on left trees; red on trunks and far poles
+d9b062163b03b598,ddad,R,,thin structure + vegetation,red/cyan on near bollards and lamp posts; cyan/red in right trees; red on far left sign board
+dc1bab748580a935,ddad,R,,vegetation + thin structure,cyan over left tree and its trunk; red/cyan on bollards and poles; red on right trees
+de9e9ebd1afdf405,ddad,R,,glass/reflective + vegetation + thin structure,cyan through van windows and at van edges; red in left trees; red/cyan along right guardrail; red on lead car
+dea37992d36a489c,ddad,R,,vegetation,dense forest scene: red/cyan throughout trees and shrubs; red on far tunnel of foliage
+df7f4f0c5613231f,ddad,R,,vegetation,red/cyan on left and right trees and shrubs; red on hedge base; cyan on overpass underside rows
+e2404663c15eee9e,ddad,R,,glass/reflective + vegetation + thin structure,rain: cyan on pole reflection and scattered returns on wet road; red at minivan left edge; red on far trees and signal poles
+e270e31e24e0c69e,ddad,R,,vegetation + thin structure,red along sign pole; cyan on left roadside grass/brush and right vegetation; red on far tree line
+e35ffa843fe1faad,ddad,R,,vegetation,red/cyan on trees and shrubs both sides; red at hedge base; cyan on overpass underside rows
+e86432d712945d1c,ddad,R,,vegetation + far background + thin structure,red along median shrubs and on far trucks; cyan on stair structure/right building through overpass gap and on poles
+e8e2895479a0c92d,ddad,M,G,moving object,rain: almost all top-10 mass is a red smear on and beyond the adjacent car (points extend past its silhouette; likely motion/rain); little else; low confidence
+e9267f28e6860850,kitti,G,,occlusion bleeding,cyan/red streaks on tree stakes and wide cyan band on van edge; mostly neutral with annotated GT
+ea0afbc87318cebe,ddad,R,,vegetation + thin structure,red/cyan in left trees and right shrubs; cyan along right guardrail; red on car edges; rain
+eaa42039a1b4dee0,ddad,R,,vegetation,red over left embankment shrubs/trees and cyan at shrub boundaries; cyan on truck side
+ed7003fd8040e471,ddad,M,R,vegetation + glass/reflective + occlusion boundary,red over left trees behind parked cars; cyan through near-car windows and at lead-car edge; cyan along guardrail
+eeddb1ce269b2aeb,ddad,R,,vegetation + thin structure,cyan in left and right tree lines and on utility poles; red on near-right curb/grass rows
+f4c97b7e01225d83,ddad,R,,vegetation,red/cyan in left roadside brush and trees; dense cyan over right tree mass
+f5c23ba82d517368,kitti,R,,far background + vegetation,red band on far scene and tree stakes; cyan on right shrubs; far band and some stake residual persist with annotated GT
+fb6f751a44ee7c0e,kitti,R,,far background + thin structure,red over far-left grass/scene band and tree stakes; cyan on right pallets; far-left residual persists with annotated GT
