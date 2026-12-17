@@ -600,3 +600,33 @@ Research-statement check (D-A19a): serves the core question; sub-question 1 (whe
 sub-question 2 (deployment conditions under which the anchor or the structure check flags it) and sub-question 3
 (absolute-tolerance acceptance rules with error control). The "recalibrate" branch of C produces a correction only as a
 by-product of the acceptance decision; it is not a claim. Not off the main line.
+
+## 2026-12-17: D-A29 direction after A0: safety-critical 3D distance verification (X), pre-check X0 first (status: accepted, user 2026-12-17)
+
+Basis: `docs/a0/a0_precheck_results.md` (A0-1 and A0-2 failed, 9160451); `docs/replanning_after_a0.md` (D1 deferred by the
+user on 2026-12-17, reasons recorded at the top of that file); `docs/replanning_xyz.md` (comparison of X / Y / Z;
+user decisions of 2026-12-17). No audit paper (D-A27.5 stands).
+- **D-A29.1 (route, Q1):** the main line is X: verification of the distance to the nearest obstacle in the ego corridor,
+  with an asymmetric safety lower bound and abstention, for monocular metric depth models. Z (feed-forward video 3D
+  foundation models) joins later as one model family inside X. Y (geometric equivariance / trainable reliability head)
+  is not a separate project; pure-rotation homographies may be added to X as an optional extra signal.
+- **D-A29.2 (D1 deferred):** the deployment-level certificate D1 is deferred and its pre-check D1-0 is not run (user:
+  label savings too small in absolute terms, |mean bias| <= eps lets signed errors cancel, the control-variate gain is
+  a textbook result).
+- **D-A29.3 (first stage, Q2 / Q3):** X0 = a 0-GPU, development-only pre-check, plan `docs/x0/x0_precheck_plan.md`
+  (written before any X0 code; v2 after the user's review of 2026-12-17). Corridor: lateral |X| <= 1.5 m, forward Z 3-60 m, height above the road
+  0.5-2.0 m (primary; 0.3-2.0 m is a sensitivity row, so that a 0.5 deg pitch error does not lift flat road into the
+  corridor at 40 m). The four binding design points of the user (2026-12-17) are part of the plan: a signed contact
+  signal; a road plane for d_contact that does not come from the model; a robust near distance inside the camera field
+  of view, with the in-corridor / out-of-corridor split; the optical-expansion definition on the stored KITTI flow.
+- **D-A29.4 (downloads, Q4):** no download now. KITTI raw tracklets and nuScenes are costed and requested only after
+  X0 passes.
+- **D-A29.5 (reading):** before the pilot plan after X0, 2611.13769 (From Depth to Safe Depth) and 2612.12332
+  (scene-level conformal BEV detection) are read in full.
+- **D-A29.6:** the thresholds of X0 can be changed by the user until the first X0 result exists; after a failure no
+  rescue variants (D-A27.5).
+
+Research-statement check (D-A19a): serves the core question. Sub-question 1 (when a distance used for a driving
+decision is reliable), sub-question 2 (by distance, dataset, obstacle type and condition, where it is not), sub-question
+3 (an asymmetric lower bound with a controlled violation rate, plus abstention). The output is a bound or a rejection,
+not a corrected depth. Not off the main line.
