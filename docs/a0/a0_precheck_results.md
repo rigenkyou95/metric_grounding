@@ -25,7 +25,7 @@
 | `outputs/20261216-141248_a0_epipolar_signals_dev` | a4a5a02 | A0-2 方法端信号（GT guard：无被拦截的打开；未导入 eval 包） |
 | `outputs/20261216-142421_a0_epipolar_eval_dev` | a4a5a02 | A0-2 评估 |
 | `outputs/20261216-151112_a0_leverarm_diag_dev` | 2c87923 | A0-1 杆臂偏置事后诊断（不进入判定） |
-| `outputs/20261217-161627_a0_coding_merge_prelim` | 工作区（未提交，初步） | 盲编码合并、解封、一致性（提交后在干净提交上重跑） |
+| `outputs/20261217-162759_a0_coding_merge_dev` | 9160451 | 盲编码合并、解封、一致性（与初步运行 `20261217-161627_a0_coding_merge_prelim` 结果逐项一致） |
 | `outputs/20261216-140823_a0_hard_frames_dev` | a4a5a02 | 失败（汇总步骤 KeyError `i4_I4`），保留，不使用 |
 
 ## 2. A0-1：共同难帧是预测错误还是 GT 伪影
@@ -89,7 +89,7 @@ KITTI 对等组 (b)（阈值 0.1079；631 帧；drive 0001、0026、0020、0042�
 
 ### 2.5 盲编码
 
-运行 `outputs/20261217-161627_a0_coding_merge_prelim`（初步，工作区未提交；提交后在干净提交上重跑并替换路径）。编码表：`docs/a0/coding/a0_claude_codes_102.csv`（Claude，102 帧，解封前封存，SHA256 `917c118f…`）、`docs/a0/coding/a0_user_codes_26.csv`（用户，26 帧，未看分组）。规则：M 按"以哪类为主"计；26 帧上以用户编码为准；结论以 DDAD 为主。
+运行 `outputs/20261217-162759_a0_coding_merge_dev`（9160451，干净）。编码表：`docs/a0/coding/a0_claude_codes_102.csv`（Claude，102 帧，解封前封存，SHA256 `917c118f…`）、`docs/a0/coding/a0_user_codes_26.csv`（用户，26 帧，未看分组）。规则：M 按"以哪类为主"计；26 帧上以用户编码为准；结论以 DDAD 为主。
 
 **一致性【已核实】：**
 

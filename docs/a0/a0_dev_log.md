@@ -94,6 +94,7 @@ On every drive, both the de-biased agreement and the hit count pick (1, 1); pool
 | `outputs/20261216-142718_a0_hard_frames_dev` | 79933f1 (clean) | completed | official A0-1 run; T0 max diff 0.0 (3,225 frames); T0-ann best shift (1, 1), not blocked |
 | `outputs/20261216-151112_a0_leverarm_diag_dev` | 2c87923 (clean) | completed | post-hoc lever-arm diagnostic on the A0-1 run (not part of the verdict); I4 integrity max diff 0.0 (3,123 frames) |
 | `outputs/20261217-161627_a0_coding_merge_prelim` | 95fbc33 + uncommitted merge script (dirty) | completed | preliminary blind-coding merge; superseded by the clean re-run below |
+| `outputs/20261217-162759_a0_coding_merge_dev` | 9160451 (clean) | completed | official blind-coding merge; summary and merged_codes.csv identical to the preliminary run |
 
 Fix (user approval 2026-12-16): `scripts/run_a0_hard_frames.py` L490 reads `r.get(k, "")` instead of `r[k]` in the
 sample-indicator summary (missing values are skipped by the median). Nothing else changed; A0-1 is re-run on the
