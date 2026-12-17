@@ -61,6 +61,19 @@ def read_csv(p: Path):
         return list(csv.DictReader(f))
 
 
+def json_safe(x):
+    """NaN / inf -> None (manifest.json is strict JSON); recursive over dicts and lists."""
+    if isinstance(x, dict):
+        return {k: json_safe(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [json_safe(v) for v in x]
+    if isinstance(x, (float, np.floating)):
+        return float(x) if math.isfinite(x) else None
+    if isinstance(x, np.integer):
+        return int(x)
+    return x
+
+
 def write_csv(p: Path, rows, fields=None):
     fields = fields or (list(rows[0]) if rows else ["empty"])
     with open(p, "x", newline="", encoding="utf-8") as f:
@@ -251,7 +264,8 @@ def x0a_split(rows_by):
 
 SCORES = {"s_c": lambda r: fnum(r["s_c"]), "b_s1": lambda r: fnum(r["b_s1"]), "b_raw": lambda r: fnum(r["b_raw"]),
           "s_int": lambda r: fnum(r["s_int"]), "s_plane": lambda r: fnum(r["s_plane"]),
-          "abs_s_c": lambda r: abs(fnum(r["s_c"])), "s_c_zero": lambda r: fnum(r.get("s_c_zero", ""))}
+          "abs_s_c": lambda r: abs(fnum(r["s_c"])), "s_c_zero": lambda r: fnum(r.get("s_c_zero", "")),
+          "s_c_v3": lambda r: fnum(r.get("s_c_v3", ""))}
 
 
 def x0b(rows_by):
@@ -261,13 +275,15 @@ def x0b(rows_by):
         y = [bool(int(r["danger"])) for r in ev]
         grp = [r["group"] for r in ev]
         n_abst = Counter(r["s_c_abstain"] or "scored" for r in ev)
+        n_abst3 = Counter(r.get("s_c_v3_abstain", "") or "scored" for r in ev)
         for name, fn in SCORES.items():
             s = [fn(r) for r in ev]
             w = xc.within_group_auroc(s, y, grp)
             pooled = xc.within_group_auroc(s, y, ["all"] * len(s))
             out.append({"dataset": ds, "variant": v, "score": name, "set": "own", "n_scored": int(np.isfinite(s).sum()),
                         "n_eval": len(ev), **w, "auroc_pooled": pooled["auroc"],
-                        "abstain_counts": json.dumps(dict(n_abst)) if name == "s_c" else ""})
+                        "abstain_counts": json.dumps(dict(n_abst)) if name == "s_c" else
+                        (json.dumps(dict(n_abst3)) if name == "s_c_v3" else "")})
         common = [i for i, r in enumerate(ev) if math.isfinite(fnum(r["s_c"])) and math.isfinite(fnum(r["b_s1"]))]
         for name in ("s_c", "b_s1", "b_raw", "s_int", "s_plane"):
             s = [SCORES[name](ev[i]) for i in common]
@@ -581,14 +597,14 @@ def main() -> int:
             for r in rr:
                 flds += [k for k in r if k not in flds]
             write_csv(run_dir / fn, rr, flds or ["empty"])
-        (run_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=float), encoding="utf-8")
+        (run_dir / "summary.json").write_text(json.dumps(json_safe(summary), indent=1), encoding="utf-8")
         (run_dir / "input_sha256.json").write_text(json.dumps(inputs, indent=0), encoding="utf-8")
         ids = [f"{g['dataset']}/{g['group']}/{g['frame']}" for g in gt_rows]
         manifest["frame_list"] = {"count": len(ids), "sha256": sha256_lines(ids)}
         status = "completed"
         log.info("X0-a %s, X0-b %s", summary["x0a"], summary["x0b"])
     finally:
-        manifest["extra"] = {"summary": summary,
+        manifest["extra"] = {"summary": json_safe(summary),
                              **({"eval_csv_sha256": sha256_file(run_dir / "eval_per_frame.csv")}
                                 if (run_dir / "eval_per_frame.csv").exists() else {})}
         write_manifest(run_dir, finalize_manifest(manifest, status))

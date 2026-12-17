@@ -94,6 +94,7 @@ def test_frame_rows_synthetic():
     assert r["f1_valid"] == 1 and r["corridor_plane"] == "f1"
     assert abs(r["d_hat"] - 20.0) < 1e-4 and abs(r["d_hat_indep"] - 20.0) < 1e-4
     assert abs(r["s_c"]) < 1e-4 and abs(r["s_c_zero"]) < 1e-4 and r["s_c_abstain"] == ""
+    assert r["s_c_v3"] == r["s_c"] and r["s_c_v3_abstain"] == "" and r["contact_gap_px"] >= 1
     assert r["s_exp_abstain"] == "no_pair" and abs(r["b_s1"]) < 1e-6
     assert set(r) == set(s.FIELDS)
 
@@ -180,3 +181,49 @@ def test_eval_rates_and_descriptives_synthetic():
     assert all(r["jaccard"] == 1.0 for r in ovl)
     exp = e.x0d_rows(rows_by, C)
     assert any(r["stratum"] == "all_pooled" for r in exp)
+
+
+def test_json_safe():
+    import json
+    import run_x0_eval as e
+    out = e.json_safe({"a": float("nan"), "b": [1.0, float("inf"), np.float64(2.0)], "c": {"d": np.int64(3)}})
+    assert out == {"a": None, "b": [1.0, None, 2.0], "c": {"d": 3}}
+    json.dumps(out, allow_nan=False)
+
+
+def test_kitti_chunks_match_unchunked(tmp_path):
+    """Blocking the frames of a drive (chunk_frames) leaves every row unchanged; rows are sorted deterministically."""
+    import hashlib
+    import run_x0_signals as s
+    from metric_grounding.utils.config import load_yaml
+    from test_x0_corridor import scene
+    C = load_yaml(REPO / s.CONFIG)
+    dr = "2011_09_26_drive_9999_sync"
+    frames = [f"{i:010d}" for i in range(6)]
+    seq, flow, runs = tmp_path / "seq", tmp_path / "flow", {"a": tmp_path / "ra", "b": tmp_path / "rb"}
+    (seq / dr / "masks").mkdir(parents=True)
+    (flow / dr / "dense_g1").mkdir(parents=True)
+    pairs = {}
+    rng = np.random.default_rng(5)
+    for i, fr in enumerate(frames):
+        cy = 300.5 - 700.0 * 1.65 / (20.0 - 0.3 * i)
+        depth, road, intr = scene(20.0 - 0.3 * i, cy, cols=(150, 250))
+        np.savez(seq / dr / "masks" / f"{fr}.npz", road=road.astype(np.uint8))
+        for k, rd in runs.items():
+            (rd / dr).mkdir(parents=True, exist_ok=True)
+            np.save(rd / dr / f"{fr}.npy", (depth * (1.1 if k == "b" else 1.0)).astype(np.float32))
+        if i:
+            f_ts = rng.normal(0, 0.1, depth.shape + (2,)).astype(np.float32)
+            p = flow / dr / "dense_g1" / f"{fr}.npz"
+            np.savez(p, flow_ts=f_ts, flow_st=-f_ts)
+            pairs[fr] = {"frame_s": frames[i - 1], "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+    job = {"dataset": "kitti", "group": dr, "frames": frames, "seq_inputs": str(seq), "flow_run": str(flow),
+           "pairs": pairs, "m4": {}, "depth_runs": {k: str(v) for k, v in runs.items()}, "intr": intr, "cfg": C}
+    whole = s.work({**job, "chunk": 0})[1]
+    parts = []
+    for ci, frs in enumerate(s.chunks(frames, 4)):
+        parts += s.work({**job, "chunk": ci, "frames": frs})[1]
+    assert [len(c) for c in s.chunks(frames, 4)] == [4, 2] and s.chunks(frames, 0) == [frames]
+    a, b = s.sort_rows(whole, ["a", "b"]), s.sort_rows(parts[::-1], ["a", "b"])
+    assert len(a) == 12 and repr(a) == repr(b)
+    assert any(r["s_exp_abstain"] == "" for r in a if r["frame"] == frames[4])   # first frame of block 2 has S_exp

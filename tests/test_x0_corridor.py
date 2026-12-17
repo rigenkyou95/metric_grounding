@@ -48,10 +48,10 @@ def scene(z_obs, cy, cols=(180, 220), top_h=1.5, z_paint=None, road_below=True):
     return depth, road, intr
 
 
-def near_and_contact(depth, road, intr, fm_plane=FLAT, indep=FLAT, k=3):
+def near_and_contact(depth, road, intr, fm_plane=FLAT, indep=FLAT, k=3, rule="v4"):
     cor, sup = xc.Corridor(), xc.Support()
     near = xc.fm_near(depth, intr, fm_plane, cor, sup)
-    scan = xc.contact_scan(near["rows"], near["cols"], depth, road, near["d_hat"], intr["fy"], k)
+    scan = xc.contact_scan(near["rows"], near["cols"], depth, road, near["d_hat"], intr["fy"], k, rule=rule)
     sig = xc.contact_signal(scan, near["d_hat"], intr, indep, fm_plane)
     return near, scan, sig
 
@@ -160,20 +160,50 @@ def test_contact_positive_s_int_not_abstained():
     assert abs(sig["S_plane"]) < 1e-9
 
 
-def test_contact_occluded_and_no_road():
+def test_contact_occluded_v3_control_only():
     z_true = 20.0
     cy = 300.5 - FY * H_CAM / z_true
     depth, road, intr = scene(z_true, cy)
-    depth[301:320, 200:220] = 18.5                            # nearer non-road object below (h < 0.5 m: not in corridor)
+    depth[301:320, 200:220] = 18.5                            # nearer non-road pixels below (h < 0.5 m: not in corridor)
     road[301:320, 200:220] = False
-    _, scan, _ = near_and_contact(depth, road, intr)
-    assert scan["counts"]["occluded"] == 20 and scan["counts"]["contact"] == 20
-    depth2, road2, _ = scene(z_true, cy, road_below=False)
+    _, scan3, _ = near_and_contact(depth, road, intr, rule="v3")
+    assert scan3["counts"]["occluded"] == 20 and scan3["counts"]["contact"] == 20
+    _, scan4, _ = near_and_contact(depth, road, intr)          # v4: non-road pixels are skipped
+    assert scan4["counts"]["occluded"] == 0 and scan4["counts"]["contact"] == 40
+    g_in, g_out = scan4["gap"][scan4["u"] >= 200], scan4["gap"][scan4["u"] < 200]
+    assert np.all(g_in == g_out[0] + 19) and np.all(g_out == g_out[0])   # 19 extra non-road rows skipped
+    assert np.all(scan4["v_c"][scan4["u"] >= 200] == 319.5)
+
+
+def test_contact_mask_margin_ramp():
+    """Smoke-run case (KITTI 0005/0000000010): the road mask starts some rows below the obstacle and the FM depth
+    in the gap ramps down to the road. v3 stops at tau_occ (occluded); v4 skips to the mask edge."""
+    z_true, z_fm = 20.0, 24.0
+    cy = 300.5 - FY * H_CAM / z_true
+    depth, road, intr = scene(z_true, cy, cols=(180, 220), z_paint=z_fm)
+    road[301:315, 180:220] = False                            # 14-row mask margin below the car
+    ramp = np.linspace(z_fm, depth[315, 200], 16)[1:-1]       # FM depth ramps from the car to the road
+    depth[301:315, 180:220] = ramp[:, None]
+    _, s3, sig3 = near_and_contact(depth, road, intr, rule="v3")
+    assert s3["counts"]["occluded"] == 40 and math.isnan(sig3["S_c"])
+    _, s4, sig4 = near_and_contact(depth, road, intr)
+    assert s4["counts"]["contact"] == 40 and np.all(s4["gap"] == s4["gap"][0]) and s4["gap"][0] > 14
+    assert np.all(s4["v_c"] == 314.5)
+    d_edge = FY * H_CAM / (314.5 - cy)                        # independent plane at the mask edge
+    assert sig4["S_c"] == pytest.approx(math.log(z_fm / d_edge), abs=1e-9) and sig4["S_c"] > math.log(z_fm / z_true)
+
+
+def test_contact_no_road_below():
+    z_true = 20.0
+    cy = 300.5 - FY * H_CAM / z_true
+    depth2, road2, intr = scene(z_true, cy, road_below=False)
     depth2[301:, 180:220] = 20.0                              # no road below: the obstacle "continues"
-    _, scan2, sig2 = near_and_contact(depth2, road2, intr)
-    assert scan2["counts"]["contact"] == 0
-    assert scan2["counts"]["scan_limit"] + scan2["counts"]["image_bottom"] == len(scan2["u"])
-    assert math.isnan(sig2["S_c"])
+    for rule in ("v4", "v3"):
+        _, scan2, sig2 = near_and_contact(depth2, road2, intr, rule=rule)
+        assert scan2["counts"]["contact"] == 0
+        assert scan2["counts"]["scan_limit"] + scan2["counts"]["image_bottom"] == len(scan2["u"])
+        assert math.isnan(sig2["S_c"])
+    assert scan2["dv_max"] == math.ceil(FY * 1.5 / 20.0) + 3      # the h_skip guard bounds the scan
 
 
 def test_contact_road_run_short_and_min_columns():

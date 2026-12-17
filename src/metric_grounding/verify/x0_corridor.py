@@ -216,19 +216,23 @@ def fm_near(depth: np.ndarray, intr: Mapping[str, float], plane: Tuple[np.ndarra
 # ------------------------------------------------------------------------------------------- contact
 
 def contact_scan(rows: np.ndarray, cols: np.ndarray, depth: np.ndarray, road: np.ndarray, d_hat: float,
-                 fy: float, k: int, h_skip_m: float = 1.5, extra_px: int = 3) -> Dict[str, object]:
-    """Road-contact rows of the near window (plan 3.3, v3).
+                 fy: float, k: int, h_skip_m: float = 1.5, extra_px: int = 3, rule: str = "v4") -> Dict[str, object]:
+    """Road-contact rows of the near window (plan 3.3).
 
     For every column u of the window pixels: v_b(u) = lowest window row; scan v = v_b + 1 ... down to
     v_b + ceil(fy * h_skip / d_hat) + extra_px (or the image bottom):
-    - non-road pixel with FM depth > tau_occ = d_hat - max(1.0, 0.05 d_hat): same obstacle, continue;
-    - non-road pixel with FM depth <= tau_occ: a nearer object -> column ``occluded``;
-    - non-finite FM depth on a non-road pixel -> ``invalid_depth``;
     - road pixel: if rows v .. v + k - 1 are all road (inside the image) -> contact at v - 0.5, else
       ``road_run_short`` (no depth condition on road pixels);
+    - non-road pixel, rule "v4" (primary, user decision 2026-12-17 after the smoke run): skipped, whatever its FM
+      depth (the road mask leaves a margin below vehicles in which the FM depth ramps down to the road);
+    - non-road pixel, rule "v3" (control): FM depth > tau_occ = d_hat - max(1.0, 0.05 d_hat) -> continue;
+      FM depth <= tau_occ -> ``occluded``; non-finite FM depth -> ``invalid_depth``;
     - scan limit / image bottom reached without contact -> ``scan_limit`` / ``image_bottom``.
-    Returns per-column arrays ``u``, ``v_c`` (NaN unless contact), ``reason`` and the counts per reason.
+    Returns per-column arrays ``u``, ``v_c`` (NaN unless contact), ``gap`` (v_first_road - v_b, NaN unless
+    contact), ``reason``, the counts per reason, ``tau_occ`` and ``dv_max``.
     """
+    if rule not in ("v4", "v3"):
+        raise ValueError(rule)
     H = depth.shape[0]
     tau = d_hat - max(1.0, 0.05 * d_hat)
     dv_max = int(math.ceil(fy * h_skip_m / d_hat)) + int(extra_px)
@@ -237,6 +241,7 @@ def contact_scan(rows: np.ndarray, cols: np.ndarray, depth: np.ndarray, road: np
     vbs = np.full(us.shape, -1, dtype=np.int64)
     np.maximum.at(vbs, inv, np.asarray(rows, dtype=np.int64))      # lowest window row of every column
     v_c = np.full(us.shape, np.nan)
+    gap = np.full(us.shape, np.nan)
     reasons = []
     for j, u in enumerate(us):
         vb = int(vbs[j])
@@ -246,10 +251,13 @@ def contact_scan(rows: np.ndarray, cols: np.ndarray, depth: np.ndarray, road: np
             if road[v, u]:
                 if v + k <= H and bool(np.all(road[v:v + k, u])):
                     v_c[j] = v - 0.5
+                    gap[j] = v - vb
                     reason = "contact"
                 else:
                     reason = "road_run_short"
                 break
+            if rule == "v4":
+                continue
             d = depth[v, u]
             if not np.isfinite(d) or d <= 0:
                 reason = "invalid_depth"
@@ -260,7 +268,7 @@ def contact_scan(rows: np.ndarray, cols: np.ndarray, depth: np.ndarray, road: np
         reasons.append(reason)
     reasons = np.array(reasons, dtype=object)
     counts = {r: int(np.sum(reasons == r)) for r in CONTACT_REASONS}
-    return {"u": us, "v_c": v_c, "reason": reasons, "counts": counts, "tau_occ": tau, "dv_max": dv_max}
+    return {"u": us, "v_c": v_c, "gap": gap, "reason": reasons, "counts": counts, "tau_occ": tau, "dv_max": dv_max}
 
 
 def contact_signal(scan: Mapping[str, object], d_hat: float, intr: Mapping[str, float],

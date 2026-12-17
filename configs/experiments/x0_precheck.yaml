@@ -38,6 +38,8 @@ method:                      # plan 2.3 / 3.2 / 3.3 / 7 (method side, GT guard)
       m4_gate: {pitch_abs_max_deg: 5.0, std_pitch_max_deg: 1.0, roll_abs_max_deg: 5.0}   # and m4_valid = 1
       fallback: zero_pitch_roll          # also the sensitivity row "zero" for every frame
   contact:
+    rule: v4                 # plan v4: non-road pixels below the window are skipped (user 2026-12-17, option A)
+    control_rule: v3         # control columns s_c_v3*: v3 occlusion branch (tau_occ = d_hat - max(1, 0.05 d_hat))
     h_skip_m: 1.5
     extra_px: 3
     k_road: {ddad: 5, kitti: 3}
@@ -68,6 +70,7 @@ inputs:
     seq_inputs: outputs/20261208-212106_clean_seq_inputs_dev        # frames.txt, <drive>/masks/<frame>.npz
     frames: 3193
     flow_run: outputs/20261208-221505_clean_flow_dev                # dense_g1, SHA256 in pairs.csv
+    chunk_frames: 200        # method-stage jobs: blocks of <= 200 consecutive frames per drive (wall time only)
     m4_run: outputs/20261209-171517_clean_flow_plane_dev            # per_frame.csv (gap 1)
     depth_runs:
       unidepth_v2_vitl_K: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev

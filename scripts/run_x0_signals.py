@@ -66,9 +66,11 @@ FIELDS = (["dataset", "group", "frame", "variant", "time_rank", "height", "width
            "f1_roll_deg", "b_s1", "indep_source", "indep_nx", "indep_ny", "indep_nz", "indep_c",
            "corridor_plane", "d_hat", "n_window_px", "n_corridor", "win_u_median", "win_v_median",
            "d_hat_indep", "d_hat_h03", "d_hat_bin1", "b_raw",
-           "tau_occ", "dv_max"] + [f"n_col_{r}" for r in xc.CONTACT_REASONS]
+           "tau_occ", "dv_max", "contact_gap_px"] + [f"n_col_{r}" for r in xc.CONTACT_REASONS]
           + ["n_contact_columns", "u_contact", "v_contact", "d_contact", "d_fm_road", "s_c", "s_int", "s_plane",
-             "s_c_abstain", "d_contact_zero", "s_c_zero",
+             "s_c_abstain", "d_contact_zero", "s_c_zero"]
+          + [f"n_col_v3_{r}" for r in xc.CONTACT_REASONS]
+          + ["n_contact_columns_v3", "d_contact_v3", "s_c_v3", "s_c_v3_abstain",
              "frame_s", "n_exp", "log_e_hat", "log_r_fm", "s_exp", "s_exp_abstain"])
 _GUARD = None
 
@@ -139,6 +141,14 @@ def kitti_indep_plane(m4: dict, gate: dict, height: float):
     return xc.plane_from_pitch_roll(0.0, 0.0, height), "zero_fallback"
 
 
+def abstain_reason(sig: dict, min_columns: int) -> str:
+    if sig["n_contact_columns"] < min_columns:
+        return "few_contact_columns"
+    if not math.isfinite(sig["d_contact"]):
+        return "d_contact_invalid"
+    return ""
+
+
 def frame_rows(dataset, group, frame, time_rank, depths, road, intr, indep, indep_src, zero_plane, M, cor, sens,
                sup, height_cal, flow=None, depths_s=None, frame_s=""):
     """Rows of one frame (all variants). ``depths``: variant -> float32 depth of frame t; ``depths_s``: of t - 1."""
@@ -178,27 +188,35 @@ def frame_rows(dataset, group, frame, time_rank, depths, road, intr, indep, inde
         d = near["d_hat"]
         row.update(d_hat=d, n_window_px=len(near["rows"]), n_corridor=near["n_corridor"])
         if not math.isfinite(d):
-            row.update(s_c_abstain="no_obstacle", s_exp_abstain="no_obstacle", b_raw=NAN)
+            row.update(s_c_abstain="no_obstacle", s_c_v3_abstain="no_obstacle", s_exp_abstain="no_obstacle", b_raw=NAN)
             out.append(row)
             continue
         row.update(win_u_median=float(np.median(near["cols"])), win_v_median=float(np.median(near["rows"])),
                    b_raw=math.log(d))
-        scan = xc.contact_scan(near["rows"], near["cols"], depth, road, d, intr["fy"], int(C["k_road"][dataset]),
-                               float(C["h_skip_m"]), int(C["extra_px"]))
+        scans = {rule: xc.contact_scan(near["rows"], near["cols"], depth, road, d, intr["fy"],
+                                       int(C["k_road"][dataset]), float(C["h_skip_m"]), int(C["extra_px"]), rule)
+                 for rule in (C["rule"], C["control_rule"])}
+        scan = scans[C["rule"]]
+        gap = scan["gap"][np.isfinite(scan["gap"])]
         row.update(tau_occ=scan["tau_occ"], dv_max=scan["dv_max"],
+                   contact_gap_px=float(np.median(gap)) if gap.size else NAN,
                    **{f"n_col_{r}": n for r, n in scan["counts"].items()})
         sig = xc.contact_signal(scan, d, intr, indep, fm_plane, int(C["min_columns"]))
         row.update(n_contact_columns=sig["n_contact_columns"], u_contact=sig["u_contact"], v_contact=sig["v_contact"],
                    d_contact=sig["d_contact"], d_fm_road=sig["d_fm_road"], s_c=sig["S_c"], s_int=sig["S_int"],
                    s_plane=sig["S_plane"])
-        if sig["n_contact_columns"] < int(C["min_columns"]):
-            row["s_c_abstain"] = "few_contact_columns"
-        elif not math.isfinite(sig["d_contact"]):
-            row["s_c_abstain"] = "d_contact_invalid"
+        row["s_c_abstain"] = abstain_reason(sig, int(C["min_columns"]))
+        s3 = scans[C["control_rule"]]
+        sig3 = xc.contact_signal(s3, d, intr, indep, fm_plane, int(C["min_columns"]))
+        row.update(n_contact_columns_v3=sig3["n_contact_columns"], d_contact_v3=sig3["d_contact"], s_c_v3=sig3["S_c"],
+                   s_c_v3_abstain=abstain_reason(sig3, int(C["min_columns"])),
+                   **{f"n_col_v3_{r}": n for r, n in s3["counts"].items()})
         if zero_plane is not None:
             z = xc.contact_signal(scan, d, intr, zero_plane, None, int(C["min_columns"]))
             row.update(d_contact_zero=z["d_contact"], s_c_zero=z["S_c"])
-        if dataset == "kitti":
+        if dataset != "kitti":
+            row["s_exp_abstain"] = "not_kitti"
+        else:
             row["frame_s"] = frame_s
             if flow is None or depths_s is None:
                 row["s_exp_abstain"] = "no_pair"
@@ -274,7 +292,7 @@ def work(job):
             prev = {"frame": fr, "depths": depths}
     blocked = list(_GUARD.blocked) if _GUARD is not None else []
     ev = any(m.startswith("metric_grounding.eval") for m in sys.modules)
-    return group, rows, hashes, blocked, ev
+    return f"{group}#{job.get('chunk', 0)}", rows, hashes, blocked, ev
 
 
 def build_jobs(ds: str, C: dict, paths: dict, inputs: dict, limit: int):
@@ -341,10 +359,27 @@ def build_jobs(ds: str, C: dict, paths: dict, inputs: dict, limit: int):
         cal = root / dr[:10]
         for f in ("calib_cam_to_cam.txt", "calib_velo_to_cam.txt"):
             inputs[str(cal / f)] = sha256_file(cal / f)
-        jobs.append({"dataset": ds, "group": dr, "frames": sorted(by[dr], key=int), "seq_inputs": str(seq),
-                     "flow_run": str(flow_dir), "pairs": pairs, "m4": m4.get(dr, {}), "depth_runs": depth_runs,
-                     "intr": load_kitti_calib(cal).intrinsics(), "cfg": C})
+        intr = load_kitti_calib(cal).intrinsics()
+        for ci, frs in enumerate(chunks(sorted(by[dr], key=int), int(I["chunk_frames"]))):
+            jobs.append({"dataset": ds, "group": dr, "chunk": ci, "frames": frs, "seq_inputs": str(seq),
+                         "flow_run": str(flow_dir), "pairs": pairs, "m4": m4.get(dr, {}), "depth_runs": depth_runs,
+                         "intr": intr, "cfg": C})
     return jobs, ids, depth_runs
+
+
+def chunks(items, size: int):
+    """Consecutive blocks of at most ``size`` items (size <= 0: one block). Every frame t reads frame t - 1
+    itself when it is the first of its block, so the rows do not depend on the blocking."""
+    items = list(items)
+    if size <= 0 or len(items) <= size:
+        return [items]
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def sort_rows(rows, variants):
+    """Deterministic order of the output rows: group, frame (as integer), variant in config order."""
+    order = {v: i for i, v in enumerate(variants)}
+    return sorted(rows, key=lambda r: (r["group"], int(r["frame"]), order[r["variant"]]))
 
 
 def main() -> int:
@@ -371,7 +406,7 @@ def main() -> int:
     log = logging.getLogger("x0_signals")
     rc = {"stage": "x0_signals", "dataset": ds, "config_file": CONFIG, "config_sha256": sha256_file(REPO / CONFIG),
           "geometry": C["geometry"], "method": C["method"], "inputs": C["inputs"][ds], "depth_runs": depth_runs,
-          "groups": [j["group"] for j in jobs], "limit_groups": a.limit_groups,
+          "groups": sorted({j["group"] for j in jobs}), "jobs": len(jobs), "limit_groups": a.limit_groups,
           "preliminary_inputs": ["road_masks"] if ds == "ddad" else []}
     dump_yaml(rc, run_dir / "config.yaml")
     dirs, files = guard_lists(paths, C, ds, run_dir)
@@ -387,6 +422,7 @@ def main() -> int:
                 log.info("%s done (%d rows)", g, len(rws))
         if blocked or ev_any:
             raise RuntimeError(f"guard: blocked={blocked[:3]} eval_imported={ev_any}")
+        rows = sort_rows(rows, list(depth_runs))
         n_frames = sum(len(j["frames"]) for j in jobs)
         if len(rows) != n_frames * len(depth_runs):
             raise RuntimeError("row count differs from frames x variants")
@@ -400,7 +436,7 @@ def main() -> int:
         status = "completed"
     finally:
         cnt = {k: dict(Counter(str(r[k]) for r in rows)) for k in ("corridor_plane", "indep_source", "s_c_abstain",
-                                                                  "s_exp_abstain")}
+                                                                  "s_c_v3_abstain", "s_exp_abstain")}
         manifest["extra"] = {"rows": len(rows), "counts": cnt,
                              "gt_guard": {"blocked_open_attempts": blocked, "eval_package_imported": ev_any},
                              **({"signals_csv_sha256": sha256_file(run_dir / "signals_per_frame.csv")}

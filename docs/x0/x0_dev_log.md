@@ -54,4 +54,28 @@ User review of the implementation (2026-12-17), fixed before any run:
 
 ## Runs
 
-(none yet: smoke runs on two scenes / drives per dataset after the user's review)
+### 2026-12-17: smoke runs at 4568f18 (clean), first two scenes / drives per dataset; not part of any verdict
+
+| Run | Content | Result |
+|---|---|---|
+| `outputs/20261217-173819_x0_signals_kitti_dev_smoke` | KITTI 0005 + 0011, 387 frames × 7 variants, 2 workers | completed, 80 min; GT guard: nothing blocked, eval not imported |
+| `outputs/20261217-185932_x0_signals_ddad_dev_smoke` | DDAD 000000 + 000002, 150 frames × 7 variants, 2 workers | completed, 18.5 min; GT guard clean |
+| `outputs/20261217-191814_x0_eval_dev_smoke` | evaluation of the two smoke runs | **failed** while writing `manifest.json` (NaN in the summary, strict JSON); every other output was written. Fixed with `json_safe` |
+
+Findings (kept as they are; the directories are not overwritten):
+- F1 recomputation equals the reference runs exactly (DDAD 1,050 rows, KITTI 4 variants × 387 rows: validity
+  mismatches 0, max |Δf1_s| 0.0). Epipoles identical over the 7 variants on all 3,193 KITTI frames.
+- LiDAR evaluation plane: no fallback (150 DDAD, 387 KITTI frames). n_window_primary 5 / 25 / 50 %:
+  DDAD 7.5 / 22 / 84, KITTI 6 / 13 / 17.
+- Runtime: about 90 % of the method stage is the F1 LMedS median; KITTI 10–20 s and DDAD 11–13 s per frame
+  (7 variants). Drives 0020 (1,104 frames) and 0042 (1,170) would bound the wall time to 4–6 h per worker,
+  so the KITTI jobs are now blocks of at most 200 frames (`inputs.kitti.chunk_frames`, user approval).
+- **Contact scan (v3):** on KITTI the occlusion branch abstained on 305 of the 346 dangerous frames
+  (7 variants), on all 49 of the main variant (959 columns, none with contact: 952 "occluded", 7 scan limit). Cause (0005/0000000010, checked
+  row by row): the road mask leaves about 38 rows below the car in which the FM depth ramps from about 17.9 m to
+  about 12.9 m and falls below tau_occ. S_c abstention (frames with an obstacle): KITTI main 53.2 %, all 60.5 %
+  (column outcomes: contact 37.3 %, occluded 54.2 %, scan limit 4.6 %, image bottom 3.6 %); DDAD main 22.7 %,
+  all 25.9 % (contact 80.6 %, occluded 17.8 %).
+- User decision (2026-12-17, option A, plan v4): non-road pixels are skipped; the v3 rule stays as control
+  columns (`s_c_v3`, `s_c_v3_abstain`, `n_col_v3_*`); `contact_gap_px` is recorded. Thresholds of plan
+  Sections 4 and 5 and `n_min_lidar = 5` unchanged.
