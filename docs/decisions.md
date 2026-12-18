@@ -630,3 +630,41 @@ Research-statement check (D-A19a): serves the core question. Sub-question 1 (whe
 decision is reliable), sub-question 2 (by distance, dataset, obstacle type and condition, where it is not), sub-question
 3 (an asymmetric lower bound with a controlled violation rate, plus abstention). The output is a bound or a rejection,
 not a corrected depth. Not off the main line.
+
+## 2026-12-19: D-A30 direction after X0: decomposed trust certificate for feed-forward multi-view 3D FMs (Z-C + Z-B), joint pre-check Zp first (status: accepted, user 2026-12-19)
+
+Basis: docs/x0/x0_precheck_results.md (X0-b failed, 3b7a896); docs/replanning_after_x0.md v2 and
+docs/z/z_lit_notes.md (8a434bc); user decisions of 2026-12-18 / 2026-12-19. No audit paper (D-A27.5 stands).
+- D-A30.1 (route, Q1): the main line is Z: for feed-forward multi-view 3D foundation models, structure (scale-free
+  geometry and relative pose) and metric scale are monitored separately. Z-C: a cross-view feature monitor for
+  structure failure with risk-controlled acceptance; Z-B: a window-level metric-scale certificate from an explicit
+  external anchor (mounting height). A metric distance is accepted only if both pass. Z-A (region-level
+  flow-based structure certificate) is descriptive only. Y is not pursued; Y0-0 is cancelled. The v1 idea
+  "parallax-backing certificate" is withdrawn (parallax is up to scale; the frozen-frame difference is logically
+  inverted; Z is not tied to the X0 corridor).
+- D-A30.2 (model, Q5): Zp uses MapAnything Apache 2.0 (facebook/map-anything-apache, V1.1, model.safetensors
+  SHA256 fa06c0fd...5201), whose training data (2509.13414v3 Table 1, six datasets) exclude KITTI, DDAD and
+  nuScenes. pi3 is added only after Zp-C passes. DA3 metric / nested are not used for metric comparison on DDAD
+  (DDAD and Waymo are in their training data).
+- D-A30.3 (pre-check): Zp = development-only joint pre-check, plan docs/z/zp_plan.md v2, with the binding
+  corrections of the user (2026-12-19). Zp-B: computed from all 8 frames of a window (median of per-frame road
+  heights, the reference frame alone as an ablation), split into (a) dispersion after removing the dataset constant
+  and (b) geometric bias against the LiDAR road height. Labels: KITTI structure from the official annotated depth
+  (aligned (0, 0) with image_02), relative pose error as a co-equal primary label (DDAD T_world_cam is already the
+  CAMERA_01 pose; KITTI OXTS -> IMU -> Velo -> rect cam2 chain unit-tested; translation direction only for
+  ground-truth translation >= 2.0 m), absolute tolerances. Zp-C: two candidate monitors, a linear probe (M_probe) and
+  a training-free cross-view cosine divergence (M_cos), each with an encoder-layer control (E_probe, E_cos);
+  baselines negative native confidence, median log depth above the road, B2 image-statistics probe; pooled AUROC
+  >= 0.70 and within-scene AUROC >= 0.60 when checkable; lambda chosen by pooled out-of-fold log-loss (DDAD 5-fold by
+  scene, KITTI leave-one-drive-out); unstratified scene-block permutation and a scene-length confound probe; the
+  scale token for Z-C3.
+- D-A30.4 (resources, Q-a / Q-c / Q-d): approved by the user on 2026-12-19: environment mg-ff3d on E: (mg-repro and
+  mg-fm unchanged), download of the MapAnything Apache weights (4.58 GiB) and of dinov2 hub code at a pinned commit,
+  then code and dev-only GPU runs. Main row +K only; windows of 8 frames, stride 4, latest frame as reference.
+- D-A30.5: Zp thresholds can be changed by the user until the first Zp result exists; after a failure no rescue
+  variants (D-A27.5).
+
+Research-statement check (D-A19a): serves the core question. Sub-question 1 (a metric distance is trustworthy
+when both its structure and its scale are), sub-question 2 (operating boundaries of structure failure and of
+scale failure, separately), sub-question 3 (acceptance / abstention with controlled error rates). The output is an
+acceptance decision, not a corrected depth. Not off the main line.
