@@ -79,3 +79,18 @@ Findings (kept as they are; the directories are not overwritten):
 - User decision (2026-12-17, option A, plan v4): non-road pixels are skipped; the v3 rule stays as control
   columns (`s_c_v3`, `s_c_v3_abstain`, `n_col_v3_*`); `contact_gap_px` is recorded. Thresholds of plan
   Sections 4 and 5 and `n_min_lidar = 5` unchanged.
+
+### 2026-12-17/18: full runs at b46c7a2 (clean, plan v4), serial, 6 workers
+
+| Run | Content | Result |
+|---|---|---|
+| `outputs/20261217-205106_x0_signals_kitti_dev` | KITTI 7 development drives, 3,193 frames × 7 variants, blocks of <= 200 frames | completed, 6.5 h; GT guard: nothing blocked, eval not imported |
+| `outputs/20261218-031850_x0_signals_ddad_dev` | DDAD 75 development scenes, 6,350 frames × 7 variants | completed, 11.8 h; GT guard clean |
+| `outputs/20261218-150839_x0_eval_dev` | evaluation of the two runs above | completed, 23 min; X0-a pass, X0-b fail (DDAD S_c 0.595) |
+
+Results: `docs/x0/x0_precheck_results.md`. User review 2026-12-18: verdict accepted as pre-registered, X0 closed
+under D-A27.5 (no mask change, no 2D detector, no threshold rescue). Corrections from that review: contact gaps
+compared in angle (DDAD 80 / 2182 ≈ 0.037 rad, KITTI 28 / 721 ≈ 0.039 rad, so the mask margin does not explain the
+difference); MoGe-2 ± fov direction checked against the R1 decomposition; boundary-grazing obstacles and rain in
+DDAD scenes 000101 / 000124 / 000034 (P* |X| recomputed on the evaluation side, post hoc); the sc_tertiles
+abstention stratum (d_safe = 0 for 13.4 % / 15.7 % of non-missed frames, total violation 6.5 % / 17.9 %).
