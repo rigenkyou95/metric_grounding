@@ -52,3 +52,15 @@ registers its downsample BatchNorm twice (`bn3` and `downsample.1`), so the 16
 `*.downsample.1.*` names are absent from the file; the wrapper accepts a missing key only if it
 is the same storage as a loaded key (`flow/sea_raft.py::load_state_dict_checked`), and a test
 checks that a different random initialisation gives a bitwise identical output.
+
+## Feed-forward multi-view 3D: MapAnything Apache (Zp, D-A30; `weights/`, git-ignored; `docs/envs/build_mg-ff3d.sh`)
+
+Downloaded 2026-12-19 from the pinned Hugging Face revision; the SHA256 equals the Hub LFS SHA256 of that revision.
+Code: pip `mapanything` @ `b9e220cd` (v1.1.4) in env `mg-ff3d`; the DINOv2 encoder code comes from torch hub
+(`facebookresearch/dinov2`, cloned into `weights/torch_hub/facebookresearch_dinov2_main` at `7764ea0f`, no DINOv2
+weights; checked at model load). Training data: 2509.13414v3 Table 1, the six datasets above "Additionally used for
+our CC BY-NC model" (no KITTI, DDAD or nuScenes); details and residual version caveat in `docs/z/zp_plan.md` 1.3.
+
+| Model | File | HF repo @ revision | Bytes | SHA256 |
+|---|---|---|---|---|
+| MapAnything V1.1 (Apache 2.0) | `mapanything_apache/model.safetensors` (+ `config.json`) | `facebook/map-anything-apache` @ `00f9c245` | 4,914,062,480 | `fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201` |

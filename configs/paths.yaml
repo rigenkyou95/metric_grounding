@@ -65,3 +65,9 @@ e3_ddad:                          # E3-DDAD (docs/e3/e3_ddad_plan.md, D-A21); da
   tar_md5: "c0da97967f76da80f86d6f97d0d98904"               # TRI-ML/DDAD README @ 0c3f814
   gt_val_zip: "E:/research/datasets/ddad/official/gt_val.zip"   # official front-camera val GT (E3D-1 check only)
   moge_eval_ddad_zip: "E:/research/datasets/moge_eval/DDAD.zip" # MoGe benchmark DDAD subset (E3D-0)
+zp:                                # Zp pre-check (docs/z/zp_plan.md v2, D-A30)
+  # 2011_09_26 of the local KITTI raw lacks calib_imu_to_velo.txt; official 2011_09_26_calib.zip (4,068 B, SHA256
+  # e0108cfd...12e0) downloaded 2026-12-19; its imu_to_velo SHA256 07ca9ed3...56ce equals the four other dates, its
+  # cam_to_cam / velo_to_cam equal the local files. Evaluation side only (pose labels).
+  kitti_imu_to_velo_extra:
+    "2011_09_26": "E:/research/datasets/kitti_calib_extra/2011_09_26_zip/2011_09_26/calib_imu_to_velo.txt"

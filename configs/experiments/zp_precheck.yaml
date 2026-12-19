@@ -1,0 +1,59 @@
+# Zp: joint pre-check of Z-C (cross-view structure monitor) and Z-B (metric-scale certificate) with MapAnything
+# Apache (plan docs/z/zp_plan.md v2, D-A30). Exploratory; development data only (DDAD dev 75 scenes, KITTI dev
+# 7 drives); no test split. Thresholds may be edited by the user until the first Zp result exists (D-A30.5).
+
+name: zp_precheck
+plan: docs/z/zp_plan.md
+dev_log: docs/z/zp_dev_log.md
+decision: D-A30
+seed: 20261219
+
+model:                       # plan 1.1-1.4
+  name: mapanything_apache
+  hf_repo: facebook/map-anything-apache
+  hf_revision: 00f9c245bbcb60522d1ed7f9e9d88462c6e3f38a
+  weights_dir: weights/mapanything_apache                # git-ignored; model.safetensors + config.json
+  weights_sha256: fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201
+  code: mapanything 1.1.4 @ b9e220cd778b8559e8a868a553bc6890e684ae94 (pip, env mg-ff3d)
+  torch_hub_dir: weights/torch_hub                         # facebookresearch_dinov2_main at the commit in dinov2_commit.txt
+  amp_dtype: bf16
+  memory_efficient_inference: true
+  minibatch_size: 1
+  infer:                     # model.infer arguments; masks are stored separately, depth is not masked
+    apply_mask: false
+    mask_edges: false
+    apply_confidence_mask: false
+    use_multiview_confidence: false   # upstream switch replaces conf; not used (smoke equality check only)
+  mv_conf:                   # multi-view depth-consistency confidence from the same forward pass, stored as mv_conf
+    enabled: true            # next to the learned conf (compute_multiview_depth_confidence, upstream defaults)
+    abs_thresh: 0.02
+    rel_thresh: 0.02
+    depth_masks: non_ambiguous_mask   # as the upstream path
+
+window:                      # plan 2.1 (Q-d)
+  frames: 8
+  stride: 4
+  reference: latest          # view order t, t-1, ..., t-7 (view 0 = reference)
+  variants: [K]              # Q-c: main row +K only (calibrated intrinsics transformed to the crop)
+
+input:                       # plan 2.1: own resize + centre crop, intrinsics transformed (geometry/zp_crop.py)
+  ddad: {width: 518, height: 336}
+  kitti: {width: 518, height: 168}
+
+features:                    # plan 2.2: per view, mean over patch tokens (registers excluded), float16
+  encoder: last              # DINOv2 block 24 output, before the +K ray fusion
+  info_sharing: [7, 11, final]
+  scale_token: final
+
+inputs:
+  ddad:
+    frames_run: outputs/20261213-004712_ddad_frames_prelim        # role "development": 6,350 frames
+    frames: 6350
+    scenes: 75
+  kitti:
+    frames_file: outputs/20261208-212106_clean_seq_inputs_dev/frames.txt
+    frames: 3193
+    drives: 7
+
+smoke:                       # plan 2.2 step 0: first DDAD scene and first KITTI drive, 3 windows each
+  windows: 3
