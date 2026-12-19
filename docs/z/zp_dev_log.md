@@ -28,6 +28,16 @@ Every run of the Zp pre-check is listed here, including smoke tests and failed r
 | `outputs/20261219-125746_zp_infer_kitti_dev_smoke` | 5f96cff + uncommitted code (dirty) | completed | step 0 smoke, drive 2011_09_26_drive_0005_sync, 3 windows, +K; guard: 0 blocked, eval not imported |
 | `outputs/20261219-130808_zp_infer_ddad_dev_smoke` | 5f96cff + uncommitted code (dirty) | completed | smoke after adding single-pass `mv_conf`; equality check against the upstream path |
 | `outputs/20261219-130848_zp_infer_kitti_dev_smoke` | 5f96cff + uncommitted code (dirty) | completed | as above, KITTI |
+| `outputs/20261219-131010_zp_infer_ddad_dev` | 1abdcfa (clean) | completed | **full DDAD dev**, 1,501 windows, +K; 29 min wall, forward median 0.74 s, peak 7.65 GB; guard 0 blocked, eval not imported; 0 non-finite (float32 and float16) |
+| `outputs/20261219-133938_zp_infer_kitti_dev` | 1abdcfa (clean) | completed | **full KITTI dev**, 789 windows, +K; 7 min wall, forward median 0.38 s, peak 7.19 GB; guard 0 blocked, eval not imported; 0 non-finite |
+| `outputs/20261219-134828_zp_signals_ddad_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 scenes (35 windows); anchor available 35 / 35 |
+| `outputs/20261219-135321_zp_signals_kitti_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 drives (94 windows); anchor available 94 / 94; ~20 s per window per worker (stride 1 road plane) |
+| `outputs/20261219-141437_zp_eval_ddad_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 scenes; 35 / 35 windows with depth labels; LiDAR plane source "lidar" on 148 / 148 frames |
+| `outputs/20261219-141640_zp_eval_kitti_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 drives; 88 / 94 windows with depth labels (drive ends without annotation); pose errors equal the step-0 check |
+
+Full-run extremes (float64, before the cast): conf max 56.3 (DDAD) / 38.3 (KITTI); depth 1.39–239.0 m (DDAD),
+1.44–133.8 m (KITTI); pooled-feature |max| 9.45; `metric_scaling_factor` 5.55–13.99 (DDAD), 5.99–11.35 (KITTI).
+The stage-2 drafts were moved out of the repository while the full runs started, so both manifests are clean.
 
 ### Step 0 smoke (2026-12-19, preliminary: dirty tree)
 

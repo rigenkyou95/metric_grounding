@@ -57,3 +57,52 @@ inputs:
 
 smoke:                       # plan 2.2 step 0: first DDAD scene and first KITTI drive, 3 windows each
   windows: 3
+
+signals:                     # run_zp_signals.py (method side, CPU; plan 2.4 / 2.5)
+  road_masks:
+    ddad: outputs/20261213-153259_e3_ddad_road_masks_dev_prelim    # preliminary TwinLiteNet++ masks (as X0, Q-c 1)
+    kitti: outputs/20261208-212106_clean_seq_inputs_dev            # T6 sequence inputs, <drive>/masks/<frame>.npz
+  f1:                        # FM road plane, rule of geometry/fm_road_scale.estimate_fm_plane_scale (X0 F1 values)
+    min_road_pixels: 2000
+    lmeds_samples: 1000
+    lmeds_seed: 0
+    stride: {ddad: 3, kitti: 1}
+  chunk_windows: {ddad: 0, kitti: 50}   # KITTI jobs split into 50-window blocks (two drives hold 72 % of windows)
+  anchor_min_frames: 4       # c_fm_w needs >= 4 usable views, else the anchor is unavailable (plan 2.4)
+  H_cal: {kitti: 1.65}       # DDAD: calibrated CAMERA_01 height of the frame list (cam_height_m, D-A22.1)
+
+labels:                      # run_zp_eval.py (evaluation side; plan 2.3 / 2.4)
+  ddad_gt_run: outputs/20261213-004722_ddad_gt_prelim              # E3D-1: matches the official gt_val
+  depth_min_m: 1.0           # 1 < gt < 80 m, clip [1, 80]
+  depth_max_m: 80.0
+  min_valid_pixels: 50
+  min_gt_frames: 8           # depth labels only for windows whose 8 views all have usable GT
+  scale_log_tol: 0.10        # scale failure |log s*| > 0.10
+  struct_tol: 0.10           # structure failure: window-scale-aligned AbsRel > 0.10
+  struct_tol_sens: 0.15
+  pose_min_trans_m: 2.0      # e_t only where the true translation >= 2.0 m
+  pose_rot_deg: 1.0          # pose failure: max e_R > 1 deg or max e_t > 5 deg
+  pose_trans_deg: 5.0
+  pose_rot_deg_sens: 2.0
+  pose_trans_deg_sens: 10.0
+  anchor_min_frames: 4       # c_lidar_w: median of >= 4 frames whose plane source is "lidar"
+  lidar_plane: {z_range_m: [3.0, 40.0], half_width_m: 5.0, band_m: 0.5, lmeds_samples: 1000, min_points: 50}
+  calib_plane_kitti: {height_m: 1.65, pitch_deg: 0.0, roll_deg: 0.0}   # band reference and fallback (X0)
+
+analysis:                    # run_zp_analysis.py (plan 2.4-2.6)
+  bootstrap: {resamples: 10000, seed: 20261219}
+  permutation: {n: 200, seed: 20261219}      # unstratified scene-block permutation of the training labels
+  probe:
+    pca_dim: 128
+    lambdas: [0.01, 0.0316, 0.1, 0.316, 1.0, 3.16, 10.0, 31.6, 100.0, 316.0, 1000.0, 3160.0, 10000.0, 31600.0, 100000.0]
+    folds: {ddad: 5, kitti: 0}               # DDAD 5 scene folds; KITTI 0 = leave one drive out
+    fold_seed: 20261219
+  zp_a: {rate_min: 0.10, rate_max: 0.90}     # Z-C stops if all four struct/pose rates < 0.10 (or all > 0.90); Z-B descriptive if both scale rates < 0.10
+  zp_b: {p90_max: 0.05, geom_bias_max: 0.015}
+  zp_c:
+    labels: [struct_fail, pose_fail]
+    auroc_min: 0.70
+    within_min: 0.60
+    within_min_groups: 3
+    within_min_positives: 20
+    margin: 0.05

@@ -46,7 +46,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from metric_grounding.data.ddad_guard import ddad_guard_lists  # noqa: E402
+from metric_grounding.data.zp_guard import zp_guard_lists  # noqa: E402
 from metric_grounding.geometry import zp_crop as zc  # noqa: E402
 from metric_grounding.utils.config import dump_yaml, load_yaml  # noqa: E402
 from metric_grounding.utils.gt_guard import GroundTruthGuard  # noqa: E402
@@ -92,27 +92,8 @@ def _fp16_stats(out: dict) -> dict:
 
 
 def guard_lists(paths: dict, run_dir: Path):
-    """Forbidden (dirs, files) of the Zp method stage; the same lists for both datasets."""
-    out_root = REPO / paths["outputs_root"]
-    dirs, files = ddad_guard_lists(paths, out_root)
-    dirs, files = list(dirs), list(files)
-    kr = Path(paths["kitti_raw_root"])
-    for date in sorted(kr.iterdir()) if kr.is_dir() else []:
-        for drive in sorted(date.iterdir()) if date.is_dir() else []:
-            if drive.is_dir():
-                dirs += [drive / "velodyne_points", drive / "oxts"]
-    leg = paths["legacy"]
-    dirs += [Path(leg["cached_gt_depth"]), Path(leg["cached_relative_depth"]), Path(leg["reference_primary"])]
-    dirs += [Path(x) for x in leg["reference_secondary"].values()]
-    dirs += [Path(x) for x in leg["cached_dav2_metric"].values()]
-    dirs += [Path(x) for x in paths.get("legacy_fm_predictions", {}).values()]
-    files += [Path(paths["e2_0"]["kitti_depth_annotated_zip"]), Path(paths["monodepth2"]["eigen_gt_depths"])]
-    files += [Path(x) for x in paths["zp"]["kitti_imu_to_velo_extra"].values()]
-    keep = Path(run_dir).resolve()
-    for p in sorted(out_root.iterdir()) if out_root.is_dir() else []:      # every other run under outputs/
-        if p.resolve() != keep:
-            (dirs if p.is_dir() else files).append(p)
-    return [str(x) for x in dirs], [str(x) for x in files]
+    """Forbidden (dirs, files) of the Zp method stage; the same lists for both datasets (``data/zp_guard.py``)."""
+    return zp_guard_lists(paths, REPO / paths["outputs_root"], [run_dir])
 
 
 def eval_imported() -> bool:
