@@ -41,3 +41,10 @@
   - 速度缺失按主口径合格行计数，另增 `n_yaw_rate_nan`；
   - 进程池在 `finally` 中关闭，描述性拆分同时报两种口径。
 - 工程检查 `outputs/20261220-160547_gamma0a_av2_train_smoke_zg`（前 4 段，2 个进程，`--smoke-z-g -0.37`）跑通。`splits` 同时含 `primary` 和 `all_frames`，`n_yaw_rate_nan` = 0。这次运行不是结果。
+
+## 2026-12-20 正式运行与结案
+
+- 正式运行：`outputs/20261220-160606_gamma0a_av2_train`，提交 62ee222，工作区干净。V1 通过，z_g = −0.352 m。N_3 = 298 / 700，形式上 pass。
+- 事后诊断：`scripts/diag_gamma0a_events.py`，初步运行 `outputs/20261220-162303_gamma0a_events_diag`（未提交代码）。45.5 % 的事件是对向车，物体中心横向偏移中位数 2.0 m；本车道且非对向的只有 38–72 段。
+- 用户拍板 D-A32：γ-0a 结案，路线 γ 关闭，主线为 α' + δ。结果见 `docs/gamma/gamma0a_results.md`。
+- 为诊断脚本把 `abs_yaw_deg` 加进 `eval/gamma0a_ttc.py`，并补了单测，共 14 项全部通过。

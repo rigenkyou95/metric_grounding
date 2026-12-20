@@ -44,6 +44,11 @@ def test_quat_and_roundtrip():
     assert np.allclose(g.ego_to_cam(np.array([10.0, 0, 1.5]), R_EC, T_EC), [0, 0, 10.0])
 
 
+def test_abs_yaw_deg():
+    q = np.stack([yaw_quat(math.radians(a)) for a in (0.0, 30.0, -170.0, 180.0)])
+    assert np.allclose(g.abs_yaw_deg(q), [0.0, 30.0, 170.0, 180.0], atol=1e-9)
+
+
 # 2. pose interpolation
 def test_interpolate_poses():
     ts = np.array([0, NS], np.int64)

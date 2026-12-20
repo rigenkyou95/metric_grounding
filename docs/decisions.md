@@ -717,3 +717,37 @@ Research-statement check (D-A19a): serves the core question. Both candidates out
 decision for a decision-relevant quantity (obstacle-distance lower bound, time to contact) with a finite-sample
 risk guarantee: sub-question 1 (reliability), sub-question 2 (operating boundaries: abstention regions) and
 sub-question 3 (controlled error rates). Neither only reduces depth error. Not off the main line.
+
+## 2026-12-20: D-A32 gamma-0a closed, route gamma closed, main line alpha' + delta (status: accepted, user 2026-12-20)
+
+Basis: `docs/gamma/gamma0a_results.md`. Official run `outputs/20261220-160606_gamma0a_av2_train` (commit 62ee222,
+clean), plan `docs/gamma/gamma0a_plan.md` v2.1, development log `docs/gamma/gamma0a_dev_log.md`.
+
+- D-A32.1 (gamma-0a formal result): **pass** under the pre-registered rule: N_3 = 298 of 700 AV2 train logs have an
+  in-corridor, visible, straight-driving (|yaw rate| < 5 deg/s) event with TTC < 3 s lasting >= 0.5 s (threshold
+  200). N_4 = 404, N_5 = 470; every sensitivity row has N_3 >= 260 (all_frames 343). V1 passed; ground height
+  z_g = -0.352 m (measured-value rule).
+- D-A32.2 (exploratory annotation, post hoc; thresholds chosen after the result, so it does not change D-A32.1):
+  `scripts/diag_gamma0a_events.py`. 45.5 % of the 552 primary 3 s events are oncoming vehicles (relative heading
+  > 150 deg); the median lateral offset of the object centre is 2.0 m, i.e. most events are adjacent-lane or
+  kerbside objects grazing the +-1.5 m corridor. In-lane, non-oncoming events remain in only 72 / 700 logs
+  (|y_E| < 1.5 m) or 38 / 700 (|y_E| < 1.0 m); projected to the 150 AV2 val logs, about 8-15 logs, too few for a
+  non-degenerate scene-level CRC at alpha = 0.05 (at least 19 effective scenes and a very small empirical risk).
+- D-A32.3 (route gamma closed): with D-A32.2 and the weak method novelty of gamma on Q-b (replanning doc
+  Section 3.2), gamma-0a is not re-run as v3, gamma-0b is not started, and route gamma is closed.
+- D-A32.4 (main line): **alpha' + delta** is the CVPR 2028 main line. The downloaded AV2 train metadata (0.53 GiB,
+  D-A31.6) is kept for reuse by alpha'.
+- D-A32.5 (next steps, no new download): (a) the zero-download pre-check of D-A31.4: a short plan, reviewed by the
+  user before any code or GPU run, for MapAnything Apache single-view on the existing KITTI dev and DDAD dev data,
+  reusing the X0 evaluation code: X0-a dangerous over-estimation rate, the direct scene-level conformal baseline on
+  d_hat (alpha = 0.10, k = 20 and alpha = 0.05, k = 40) and B_raw, each for corridor half-width 1.5 m and 1.0 m
+  (the latter matching the ego vehicle's width, after the grazing lesson of D-A32.2); the result fixes the alpha'
+  backbone and the corridor's primary setting; (b) full-text reading of the three closest competitors (Trust3R
+  2605.19539, Better than Average 2603.29941, Scene-Level Conformal BEV 2612.12332) into
+  `docs/alpha/alpha_lit_notes.md`. Large downloads (vKITTI2, AV2 images / LiDAR) wait until the pre-check and the
+  alpha'-0 plan are reviewed.
+
+Research-statement check (D-A19a): serves the core question. Closing gamma is a reliability-of-evidence decision:
+its data cannot support the guarantee it would claim (sub-question 3, verifiable rules). alpha' + delta outputs an
+obstacle-distance lower bound with a scene-level risk guarantee and abstention (sub-questions 1-3). It does not only
+reduce depth error. Not off the main line.

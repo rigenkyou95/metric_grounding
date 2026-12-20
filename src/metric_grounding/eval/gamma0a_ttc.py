@@ -323,6 +323,12 @@ def yaw_of(R: np.ndarray) -> np.ndarray:
     return np.arctan2(R[:, 1, 0], R[:, 0, 0])
 
 
+def abs_yaw_deg(q: np.ndarray) -> np.ndarray:
+    """|yaw| in [0, 180] deg of the x axis of rotations given as (N, 4) wxyz quaternions (heading of a cuboid
+    relative to the parent frame's +x; used by the post-hoc oncoming diagnostic)."""
+    return np.abs(np.degrees(yaw_of(quat_to_rot(np.asarray(q, np.float64).reshape(-1, 4)))))
+
+
 def angle_deg(a: np.ndarray, b: np.ndarray) -> float:
     a = np.asarray(a, np.float64)
     b = np.asarray(b, np.float64)
