@@ -1,0 +1,88 @@
+# alpha' pre-check: MapAnything Apache single view on the ego-corridor obstacle distance (plan
+# docs/alpha/alpha_precheck_plan.md v2, D-A31.4, D-A32.5(a)). Exploratory; development data only (DDAD dev 75
+# scenes; KITTI dev 7 drives + the 28 retired Eigen-test drives of R2, D-A31.5); no download. Section 5 rules may be
+# edited by the user until the first result of the item exists.
+
+name: alpha_pre_v1
+plan: docs/alpha/alpha_precheck_plan.md
+dev_log: docs/alpha/alpha_dev_log.md
+decision: D-A32
+seed: 20261208
+
+model:                       # plan 2: same weights and settings as Zp (configs/experiments/zp_precheck.yaml)
+  name: mapanything_apache
+  weights_dir: weights/mapanything_apache
+  weights_sha256: fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201
+  torch_hub_dir: weights/torch_hub
+  intermediate_layers: [7, 11]           # as the checkpoint config (checked by the wrapper; features not stored)
+  amp_dtype: bf16
+  memory_efficient_inference: true
+  minibatch_size: 1
+  views: 1                               # single view
+  intrinsics: K                          # calibrated intrinsics transformed to the crop
+
+input:                       # zp_crop resize + centre crop
+  ddad: {width: 518, height: 336}
+  kitti: {width: 518, height: 168}
+
+backbones:                   # row name -> source; mapanything_K is the main row
+  main: mapanything_K
+  comparison: unidepth_v2_vitl_K         # existing dense dev runs only (plan Q3), masked to the same ROI
+
+geometry:                    # X0 constants (configs/experiments/x0_precheck.yaml), both sides
+  corridor: {z_min_m: 3.0, z_max_m: 60.0, h_min_m: 0.5, h_max_m: 2.0, bin_m: 0.5, bins_per_window: 2}
+  half_widths_m: {w15: 1.5, w10: 1.0}
+  support: {n_min_lidar: 5, n_min_px_lidar: 5, a_min_fraction: 2.0e-4, block_px: 4, block_min_px: 4,
+            min_blocks: 3}
+  canvas: nearest            # crop map -> original grid, NaN outside the ROI (geometry/alpha_roi.py)
+
+method:                      # plan 3 (method side, GT guard)
+  f1: {min_road_pixels: 2000, lmeds_samples: 1000, lmeds_seed: 0, stride: {ddad: 3, kitti: 1}}
+  fallback_plane:            # F1 invalid -> this plane (counted)
+    ddad: calibration        # frames.csv cam_height_m / cam_pitch_deg / cam_roll_deg
+    kitti: {height_m: 1.65, pitch_deg: 0.0, roll_deg: 0.0}   # all 35 drives (v2), no M4
+  scale_check: {ratio_lo: 0.8, ratio_hi: 1.25}   # smoke: median H_cal / c_F1 must lie inside (plan 2)
+  chunk_frames: 200          # method / evaluation jobs: blocks of <= 200 frames per scene / drive
+
+inputs:
+  ddad:
+    frames_run: outputs/20261213-004712_ddad_frames_prelim         # role "development": 6,350 frames
+    frames: 6350
+    scenes: 75
+    road_masks: outputs/20261213-153259_e3_ddad_road_masks_dev_prelim
+    comparison_depth: outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev
+  kitti:
+    seq_inputs:              # frames.txt and <drive>/masks/<frame>.npz
+      dev: outputs/20261208-212106_clean_seq_inputs_dev            # 7 drives, 3,193 frames
+      retired: outputs/20261208-202305_clean_seq_inputs_test       # 28 drives, 18,894 frames (D-A31.5)
+    frames: {dev: 3193, retired: 18894}
+    comparison_depth: outputs/20261210-172357_clean_fm_unidepth_v2_vitl_kitti_dev    # dev drives only
+
+evaluation:                  # plan 4 (evaluation side); X0 constants
+  lidar_plane: {z_range_m: [3.0, 40.0], half_width_m: 5.0, band_m: 0.5, lmeds_samples: 1000, min_points: 50}
+  calib_plane:
+    ddad: calibration
+    kitti: {height_m: 1.65, pitch_deg: 0.0, roll_deg: 0.0}
+  d_star_max_m: 40.0
+  labels: {log_primary: 0.10, log_secondary: 0.15, diff_m: 2.0}
+  distance_bins_m: [3.0, 10.0, 20.0, 40.0]
+  split: {fm_window_px: 2, min_points: 5}
+  bootstrap: {resamples: 10000, seed: 20261208}
+  crc:
+    settings:                # (alpha, k, datasets)
+      - {alpha: 0.10, k: 20, datasets: [ddad, kitti]}
+      - {alpha: 0.05, k: 40, datasets: [ddad]}
+    reject_rates: [0.0, 0.10, 0.20]
+    splits: 200
+    seed: 20261208
+
+decision:                    # plan 5 (written before any data)
+  corridor:                  # step 1, on mapanything_K at 1.0 m, each dataset
+    min_danger_frames: 30
+    min_danger_scenes: 10
+    min_pool_scenes: 30
+  backbone: {go: 0.10, no_go: 0.05}      # step 2, on the primary half width
+
+smoke:                       # plan 7: first DDAD scene and first KITTI dev drive
+  ddad_scenes: 1
+  kitti_drives: 1
