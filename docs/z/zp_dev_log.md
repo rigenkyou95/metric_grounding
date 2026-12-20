@@ -34,6 +34,11 @@ Every run of the Zp pre-check is listed here, including smoke tests and failed r
 | `outputs/20261219-135321_zp_signals_kitti_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 drives (94 windows); anchor available 94 / 94; ~20 s per window per worker (stride 1 road plane) |
 | `outputs/20261219-141437_zp_eval_ddad_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 scenes; 35 / 35 windows with depth labels; LiDAR plane source "lidar" on 148 / 148 frames |
 | `outputs/20261219-141640_zp_eval_kitti_dev_smoke` | 1abdcfa + uncommitted stage-2 code | completed | stage-2 smoke, 2 drives; 88 / 94 windows with depth labels (drive ends without annotation); pose errors equal the step-0 check |
+| `outputs/20261219-191337_zp_signals_ddad_dev` | ed7849f (clean) | completed | **full** signals DDAD, 6 workers, 3 h 17 min; anchor 1,501 / 1,501; guard clean |
+| `outputs/20261219-223011_zp_signals_kitti_dev` | ed7849f (clean) | completed | **full** signals KITTI, 50-window blocks, 1 h 42 min; anchor 789 / 789; guard clean |
+| `outputs/20261220-001221_zp_eval_ddad_dev` | ed7849f (clean) | completed | **full** labels DDAD, 36 min; depth labels 1,501 / 1,501 |
+| `outputs/20261220-004820_zp_eval_kitti_dev` | ed7849f (clean) | completed | **full** labels KITTI, 12 min; depth labels 766 / 789 |
+| `outputs/20261220-010027_zp_analysis_dev` | ed7849f (clean) | completed | analysis, 13 min; Zp-B FAIL, Zp-C FAIL (`docs/z/zp_results.md`) |
 
 Full-run extremes (float64, before the cast): conf max 56.3 (DDAD) / 38.3 (KITTI); depth 1.39–239.0 m (DDAD),
 1.44–133.8 m (KITTI); pooled-feature |max| 9.45; `metric_scaling_factor` 5.55–13.99 (DDAD), 5.99–11.35 (KITTI).

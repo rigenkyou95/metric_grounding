@@ -663,6 +663,14 @@ docs/z/z_lit_notes.md (8a434bc); user decisions of 2026-12-18 / 2026-12-19. No a
   then code and dev-only GPU runs. Main row +K only; windows of 8 frames, stride 4, latest frame as reference.
 - D-A30.5: Zp thresholds can be changed by the user until the first Zp result exists; after a failure no rescue
   variants (D-A27.5).
+- D-A30.6 (closure, user 2026-12-20): Zp FAILS on both halves (docs/z/zp_results.md; seven clean runs at 1abdcfa /
+  ed7849f, analysis outputs/20261220-010027_zp_analysis_dev). Zp-B (a): p90 dispersion 0.102 (DDAD) / 0.076 (KITTI)
+  > 0.05; (b): geometric bias 0.039 / -0.023, |.| > 0.015. The 8-frame median anchor is not better than the reference
+  frame alone (0.091 / 0.073): the residual is scene-level correlated bias, not independent per-frame noise. Zp-C:
+  no monitor passes both directions for either label; no monitor beats the learned confidence for structure failure,
+  the encoder control matches or beats the multi-view features for pose failure, scene-block permutation q95 is
+  0.64-0.75. Per plan 2.6 and D-A27.5, Z is stopped: no other model, no threshold change, no added monitors. Next: a
+  method-level retrospective toward CVPR 2028 before any new pre-check.
 
 Research-statement check (D-A19a): serves the core question. Sub-question 1 (a metric distance is trustworthy
 when both its structure and its scale are), sub-question 2 (operating boundaries of structure failure and of
