@@ -676,3 +676,44 @@ Research-statement check (D-A19a): serves the core question. Sub-question 1 (a m
 when both its structure and its scale are), sub-question 2 (operating boundaries of structure failure and of
 scale failure, separately), sub-question 3 (acceptance / abstention with controlled error rates). The output is an
 acceptance decision, not a corrected depth. Not off the main line.
+
+## 2026-12-20: D-A31 direction after Zp: alpha' vs gamma, gamma-0a first on AV2 train (status: accepted, user 2026-12-20)
+
+Basis: `docs/replanning_after_zp.md` v2.2 (method-level retrospective toward CVPR 2028; three walls; literature
+2025-2026; routes). Decisions from the user's reviews of v1, v2 and v2.1 (2026-12-20):
+
+- D-A31.1 (Q2, training): training / fine-tuning is allowed: frozen backbone with a light head or adapter, or LoRA,
+  provided it fits the RTX 4070 12 GB.
+- D-A31.2 (Q3, sensors): CLAUDE.md Section 6 is unchanged (vehicle speed stays evaluation-only / `odo_*`). Route beta
+  (weak-sensor online certification) is dropped as a main line (PTC-Depth, CVPR 2026, and "certify vs correct"
+  review risk). Route delta (k-scene deployment certification) is only a guarantee layer, never a project of its own.
+- D-A31.3 (Q1 / Q4, main line): candidates narrowed to alpha' (decision-oriented reliability: lower bound on the
+  nearest in-corridor obstacle distance, learned head + delta) and gamma (scale-free time-to-contact risk
+  certification + delta). gamma-0a runs first:
+  - AV2 Sensor **train** split only (700 logs). AV2 val is the reserved unseen test set: its annotations, poses,
+    images and LiDAR are never downloaded, listed or viewed before a main line is chosen and pre-registered.
+  - Stop rule: fewer than 200 train logs with an in-corridor event TTC < 3 s lasting >= 0.5 s -> gamma fails;
+    TTC < 4 s and < 5 s are reported as descriptive rows.
+  - gamma-0a fail -> switch to alpha' directly, reusing the downloaded AV2 train metadata.
+  - gamma-0a pass -> gamma-0b is NOT started; the method novelty of gamma (replanning doc Section 3.2 Q-b) is first
+    strengthened, then alpha' vs gamma is decided.
+  - A short plan `docs/gamma/gamma0a_plan.md` is reviewed by the user before gamma-0a runs.
+- D-A31.4 (Q4', boundary): alpha'-0 (frozen backbone + head trained with dense multi-rig supervision on a
+  decision-level lower bound and a learned spatial aggregation, leave-one-rig-out) is not the forbidden "post-hoc
+  frozen-feature probe / hand-crafted residual pre-check". Frozen backbone first; LoRA only after it works.
+  alpha'-0 compares against conformal on d_hat under the same scene-level CRC calibration (main: target-domain
+  k = 20 scenes, alpha = 0.10; k = 0 zero-shot as an auxiliary report), after a pre-check of the MapAnything
+  single-view baseline on the existing KITTI / DDAD dev data.
+- D-A31.5 (Q6, KITTI): if alpha'-0 is run, the 28 KITTI Eigen-test drives consumed by R2 may be used as development
+  data. They are recorded as a retired test set: development only, never a final test.
+- D-A31.6 (Q5a / Q5b, data): s5cmd 2.3.0 installed in its own environment `E:/venvs/tools-s5cmd` (mg-repro, mg-fm,
+  mg-ff3d unchanged). Read-only `s5cmd ls` of AV2 train (replanning doc Appendix A). Approved download: for the
+  700 AV2 train logs, `annotations.feather`, `city_SE3_egovehicle.feather`, `calibration/egovehicle_SE3_sensor.feather`
+  and `calibration/intrinsics.feather`, 565,141,824 bytes in total, to `E:/research/datasets/av2_sensor_train_meta`
+  (`configs/paths.yaml`, key `av2_sensor_train_meta`). No val / test, no images, no LiDAR. Large downloads
+  (vKITTI2, AV2 images / LiDAR, nuScenes) are not approved until the main line is decided.
+
+Research-statement check (D-A19a): serves the core question. Both candidates output an accept / alarm / abstain
+decision for a decision-relevant quantity (obstacle-distance lower bound, time to contact) with a finite-sample
+risk guarantee: sub-question 1 (reliability), sub-question 2 (operating boundaries: abstention regions) and
+sub-question 3 (controlled error rates). Neither only reduces depth error. Not off the main line.
