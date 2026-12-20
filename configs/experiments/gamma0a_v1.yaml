@@ -1,0 +1,76 @@
+# gamma-0a: density of short time-to-contact events in the ego corridor on AV2 Sensor TRAIN only
+# (plan docs/gamma/gamma0a_plan.md v2.1, D-A31.3). Labels only (annotations, ego poses, calibration); no model,
+# no images, no LiDAR, no val / test (D-A31.6). CPU only.
+
+name: gamma0a
+plan: docs/gamma/gamma0a_plan.md
+dev_log: docs/gamma/gamma0a_dev_log.md
+decision: D-A31
+
+data:
+  paths_key: av2_sensor_train_meta          # configs/paths.yaml
+  sha256_list: av2_sensor_train_meta.sha256 # sibling of the data directory (written at download time)
+  n_logs_expected: 700
+  camera: ring_front_center
+  files: [annotations.feather, city_SE3_egovehicle.feather,
+          calibration/egovehicle_SE3_sensor.feather, calibration/intrinsics.feather]
+
+v1:                                          # plan 1.2
+  axis_min_speed_mps: 2.0
+  axis_motion_max_median_deg: 5.0
+  camera_axis_max_deg: 3.0
+  ground_category: REGULAR_VEHICLE
+  ground_min_interior_pts: 20
+  ground_range_m: [5.0, 40.0]                # horizontal distance of the cuboid centre from the ego origin
+  ground_zero_tol_m: 0.10                    # |z_g| <= 0.10 -> z_g = 0
+  ground_stop_m: 0.50                        # |z_g| > 0.50 -> stop and report
+
+corridor:                                    # plan 2, same primary geometry as X0
+  half_width_m: 1.5
+  z_min_m: 3.0
+  z_max_m: 60.0
+  h_min_m: 0.5
+  h_max_m: 2.0
+
+visibility:
+  min_interior_pts: 5
+
+kinematics:                                  # plan 3
+  segment_gap_s: [0.05, 0.15]                # neighbours inside [lo, hi] belong to one segment
+  window_frames: 5                           # local linear regression (1st-order Savitzky-Golay)
+  distance: nearest_face                     # nearest_face | center
+  projection: optical_axis                   # optical_axis | line_of_sight
+  frame: world                               # world | ego (ego = counter-example row only)
+
+events:                                      # plan 3.4
+  ttc_thresholds_s: [3.0, 4.0, 5.0]
+  primary_ttc_s: 3.0
+  join_max_gap_s: 0.25
+  min_duration_s: 0.5
+  pass_min_logs: 200                         # N_3 < 200 -> gamma-0a fails
+  max_abs_yaw_rate_dps: 5.0                  # plan v2.1: primary keeps only frames with |ego yaw rate| < 5 deg/s
+                                             # (NaN yaw rate -> excluded); row all_frames = no filter
+
+splits:                                      # plan 4, descriptive
+  v_c_mps: [2.0, 5.0]
+  d_m: [10.0, 25.0]
+  moving_mps: 0.5
+  yaw_rate_dps: 5.0
+  category_groups:
+    vehicle: [REGULAR_VEHICLE, LARGE_VEHICLE, BUS, BOX_TRUCK, TRUCK, TRUCK_CAB, VEHICULAR_TRAILER,
+              ARTICULATED_BUS, SCHOOL_BUS, RAILED_VEHICLE]
+    vru: [PEDESTRIAN, BICYCLIST, MOTORCYCLIST, WHEELED_RIDER, BICYCLE, MOTORCYCLE, WHEELCHAIR, STROLLER,
+          WHEELED_DEVICE, DOG, OFFICIAL_SIGNALER]
+    static: [BOLLARD, CONSTRUCTION_CONE, CONSTRUCTION_BARREL, SIGN, STOP_SIGN, MOBILE_PEDESTRIAN_CROSSING_SIGN,
+             MESSAGE_BOARD_TRAILER, TRAFFIC_LIGHT_TRAILER]
+
+sensitivity:                                 # plan 5; each row changes one field of the primary setting
+  win3: {kinematics: {window_frames: 3}}
+  win7: {kinematics: {window_frames: 7}}
+  dist_center: {kinematics: {distance: center}}
+  los: {kinematics: {projection: line_of_sight}}
+  h03: {corridor: {h_min_m: 0.3}}
+  pts1: {visibility: {min_interior_pts: 1}}
+  gap015: {events: {join_max_gap_s: 0.15}}
+  ego_frame_diff: {kinematics: {frame: ego}}
+  all_frames: {events: {max_abs_yaw_rate_dps: null}}     # plan v2 primary, a descriptive row since v2.1
