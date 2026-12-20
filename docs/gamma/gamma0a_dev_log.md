@@ -48,3 +48,4 @@
 - 事后诊断：`scripts/diag_gamma0a_events.py`，初步运行 `outputs/20261220-162303_gamma0a_events_diag`（未提交代码）。45.5 % 的事件是对向车，物体中心横向偏移中位数 2.0 m；本车道且非对向的只有 38–72 段。
 - 用户拍板 D-A32：γ-0a 结案，路线 γ 关闭，主线为 α' + δ。结果见 `docs/gamma/gamma0a_results.md`。
 - 为诊断脚本把 `abs_yaw_deg` 加进 `eval/gamma0a_ttc.py`，并补了单测，共 14 项全部通过。
+- 诊断在干净提交 01f8da4 上重跑：`outputs/20261220-163558_gamma0a_events_diag`，数字与初步运行一致。
