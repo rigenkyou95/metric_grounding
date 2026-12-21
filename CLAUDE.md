@@ -208,6 +208,13 @@ baseline in new work:
   evaluation entry points. The single exception is the explicitly named `odo_*` variant
   (method M6): it may read vehicle speed from OXTS, only when enabled by `--odo`, and is always
   reported as a separate, labelled row, never as the RGB-only method.
+- Supervised training (alpha'-0 and later, D-A31.4, D-A34): labels for training a learned head
+  may be derived from LiDAR or dense synthetic depth of the **training rigs** only, by a separate
+  label entry point on the evaluation side. Labels of a held-out (target) rig are used only for
+  its k calibration scenes and for evaluation, never for training, early stopping or
+  hyper-parameter choice. At test time the method reads no LiDAR, OXTS or GT: every method-side
+  inference entry point (feature caching, head inference) runs under the GT guard; the training
+  entry point reads labels and is listed separately in the run's manifest.
 - Candidate generation and evaluation are separate entry points, and the candidate stage must
   not be able to open ground-truth files.
 - When fitting alignment models from anchors (H2), fit on anchors only and evaluate on held-out

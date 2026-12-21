@@ -794,3 +794,38 @@ Research-statement check (D-A19a): serves the core question. The pre-check fixes
 quantity of alpha' and shows that a guarantee on the raw FM output is not even feasible when missed obstacles count
 (sub-question 1, reliability; sub-question 3, verifiable guarantees). Not off the main line.
 
+
+## 2026-12-21: D-A34 alpha'-0 plan v2.1 final, CLAUDE.md training-label rule, step-2 download approved (status: accepted, user 2026-12-21)
+
+- D-A34.1 (CLAUDE.md, section 6): added one rule for supervised training. Labels for a learned head may come from
+  LiDAR or dense synthetic depth of the training rigs only, through a separate evaluation-side label entry point.
+  Labels of the held-out rig are used only for its k calibration scenes and for evaluation. Method-side inference
+  entry points stay under the GT guard; the training entry point is listed separately in the manifest. This makes
+  the wording match D-A31.4 (dense multi-rig supervision).
+- D-A34.2 (plan): `docs/alpha/alpha0_plan.md` v2.1 is final. Main points:
+  - lower bound d_safe = min(40 m, exp(q50 - lambda * u)), u = softplus(q50 - q10) + 0.01, defined on every frame,
+    so inf over lambda of the scene loss is 0 and the CRC precondition holds by construction;
+  - head: frozen MapAnything single-view tokens with 6 queries plus a high-resolution corridor summary (d_hat_road,
+    empty flag, depth profiles of the main corridor and both 1.0-2.0 m buffer bands, log(H_cal / c_F1));
+  - abstention head r_hat trained on 2-fold out-of-fold targets, using only model-invariant inputs (q50, q10, u,
+    occupancy profile, branch-B summary, pooled frozen tokens), never the main head's hidden vector; the 15 %
+    validation scenes are used only for early stopping and hyper-parameters;
+  - baselines (i) raw, (i-b) raw + empty-corridor patch, (ii) road-height corrected, (iii) one-sided GBDT adaptive
+    scale with u_GBDT as its abstention score, (iv) QFR / EDS conf abstention;
+  - empty-road usability (rejected frames count as d_safe = 0; median d_safe on GT-empty frames, false alarm
+    d_safe < 20 m, 10 m sensitivity);
+  - decision A1a (CRC risk <= 0.12), A1b ((beta, alpha) SSR >= 0.85), A2 and A3 per baseline, A4 (r = 10 %, r_hat
+    against QFR / EDS, u and q50; gates only the abstention contribution); leave-one-rig-out over KITTI, DDAD and
+    AV2, vKITTI2 for training only and never when KITTI is the target;
+  - KITTI and DDAD reuse the D-A33 F1 planes and h_ratio instead of re-running LMedS.
+- D-A34.3 (data): step 1 done (vKITTI2 textgt, AV2 train 100-log city-stratified sample, seed 20261208; record
+  `docs/alpha/alpha0_data_check.md`). Step 2 approved once: `vkitti_2.0.3_rgb.tar`, `vkitti_2.0.3_depth.tar` (keep
+  the tars; unpack Camera_0 clone / fog / rain only) and the `ring_front_center` and `lidar` files of the 100 sampled
+  AV2 train logs; 41,077,803,466 bytes in total. AV2 val / test and nuScenes stay untouched.
+- D-A34.4 (next): code and unit tests, then all smoke checks of plan section 6.3, then the code diff and smoke
+  results go to the user before the full cache and training.
+
+Research-statement check (D-A19a): serves the core question. alpha'-0 asks whether a learned, everywhere-defined
+free-space lower bound with abstention gives a finite-sample scene-level guarantee when missed obstacles count
+(sub-question 1, reliability; sub-question 2, the abstention region as an operating boundary; sub-question 3,
+verifiable guarantees). Not off the main line.
