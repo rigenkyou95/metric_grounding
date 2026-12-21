@@ -751,3 +751,46 @@ Research-statement check (D-A19a): serves the core question. Closing gamma is a 
 its data cannot support the guarantee it would claim (sub-question 3, verifiable rules). alpha' + delta outputs an
 obstacle-distance lower bound with a scene-level risk guarantee and abstention (sub-questions 1-3). It does not only
 reduce depth error. Not off the main line.
+
+## 2026-12-21: D-A33 alpha' pre-check closed: corridor half-width 1.0 m, backbone MapAnything Apache single view (status: accepted, user 2026-12-21)
+
+Basis: `docs/alpha/alpha_precheck_results.md` (final). Plan `docs/alpha/alpha_precheck_plan.md` v2, config
+`configs/experiments/alpha_pre_v1.yaml`, development log `docs/alpha/alpha_dev_log.md`. Official runs at commit
+e408af4 (clean): `outputs/20261220-170325_alpha_pre_infer_ddad`, `outputs/20261220-172149_alpha_pre_infer_kitti`,
+`outputs/20261220-175543_alpha_pre_signals_ddad`, `outputs/20261220-213503_alpha_pre_signals_kitti`,
+`outputs/20261221-033450_alpha_pre_eval`. Data: DDAD dev 75 scenes (6,350 frames); KITTI 7 dev drives and the 28
+retired Eigen-test drives (D-A31.5), 22,087 frames.
+
+- D-A33.1 (smoke scale stop released): the smoke check H_cal / c_F1 of MapAnything single view was 1.447 on DDAD
+  (outside [0.8, 1.25]) and 0.973 on KITTI. The user released the stop: single-view mode outputs metric scale, and
+  the DDAD value matches the DDAD scale bias of the Zp 8-view windows (exp(0.345) = 1.412).
+- D-A33.2 (mechanical decision, plan Section 5): the alpha' corridor's primary half-width is **1.0 m** (1.5 m is a
+  sensitivity row): at 1.0 m DDAD has 120 dangerous frames from 15 scenes and a pool of 61 scenes, KITTI 5,302 from
+  33 drives and a pool of 33. The alpha' backbone is **MapAnything Apache, single view, +K**: dangerous
+  over-estimation rate at 1.0 m (log(d_hat/d*) > 0.10, misses counted) 3.9 % on DDAD, 48.8 % on KITTI (>= 10 % on
+  at least one dataset). Step 3 (switch recheck) not triggered.
+- D-A33.3 (scale bias, descriptive): MapAnything's distance bias is dataset-level and of opposite sign (median
+  log(d_hat/d*) -0.323 on DDAD, +0.088 on KITTI; median H_cal / c_F1 1.369 / 0.933). On DDAD it causes a 33.4 %
+  phantom-obstacle rate on frames whose GT corridor is empty.
+- D-A33.4 (baseline numbers for alpha'-0, direct scene-level CRC on d_safe = d_hat exp(-q), q >= 0, standard
+  selective risk, misses always loss 1; 1.0 m, alpha = 0.10, k = 20, 200 splits, no rejection):
+  - KITTI: **63.5 %** of the splits infeasible; on feasible splits held-out risk 0.112 (> alpha) and median
+    log(d*/d_safe) 0.68 on accepted obstacle frames.
+  - DDAD: **21.5 %** infeasible; held-out risk 0.074, conservativeness 1.01. At alpha = 0.05, k = 40: 65.0 %
+    infeasible.
+  - Cause: missed obstacles (FM corridor empty, GT obstacle within 40 m) have loss 1 for every q and cannot be
+    rejected, so the loss cannot be driven below alpha (12 of 33 KITTI drives and 8 of 61 DDAD scenes have a missed
+    share above the 5.5 % the bound allows). The CRC precondition fails; feasible-split results are not a guarantee.
+  - B_raw = log d_hat within-scene AUROC: 0.537 on KITTI, 0.836 on DDAD (10 scenes, 82 positives).
+- D-A33.5 (next step): draft `docs/alpha/alpha0_plan.md` v1 for the user's review, with no code, GPU run or new
+  download before approval. Required design points (user 2026-12-21): a continuous corridor free-space lower bound
+  defined on every frame plus a learned abstention head, built so that the risk can be driven to 0 by the
+  calibration parameter (inf over lambda of L_s(lambda) = 0) with misses counted; free-space usability metrics on
+  GT-empty frames; four baselines under the same protocol (raw d_hat, road-height-corrected d_hat, a
+  2612.12332-style adaptive scale, a BtA-style conf aggregation as abstention); an explicit data, memory and download
+  list. AV2 val and nuScenes are not touched.
+
+Research-statement check (D-A19a): serves the core question. The pre-check fixes the backbone and the decision
+quantity of alpha' and shows that a guarantee on the raw FM output is not even feasible when missed obstacles count
+(sub-question 1, reliability; sub-question 3, verifiable guarantees). Not off the main line.
+

@@ -42,3 +42,19 @@
 - 用户确认：KITTI 冒烟比值 0.973 说明单视图模式正常输出度量尺度。
 - DDAD 的 1.447 与 Zp 8 视图窗口已核实的 DDAD 系统尺度偏置一致（exp(+0.345) = 1.412），属于预期内的域偏差，不是模式失效。
 - 处理：不改代码，不改阈值，不加重标定变体。按计划 v2 原样在干净提交上正式运行，DDAD 尺度偏差作为一条结果写进报告。
+
+## 2026-12-20 至 12-21 正式运行（提交 e408af4，干净）
+
+用一个驱动脚本串行运行，GPU 与 CPU 不并行。全部 completed，GT guard 无拦截。
+
+| 阶段 | 运行目录 | 墙钟时间 |
+|---|---|---|
+| GPU 推理，DDAD | `outputs/20261220-170325_alpha_pre_infer_ddad` | 18 min |
+| GPU 推理，KITTI | `outputs/20261220-172149_alpha_pre_infer_kitti` | 34 min |
+| 方法端，DDAD | `outputs/20261220-175543_alpha_pre_signals_ddad` | 3.7 h |
+| 方法端，KITTI | `outputs/20261220-213503_alpha_pre_signals_kitti` | 6.0 h |
+| 评估端 | `outputs/20261221-033450_alpha_pre_eval` | 58 min |
+
+- CPU 耗时约是冒烟推算的 3 倍：6 个进程并行时，每帧的 F1 LMedS 变慢。与 Zp 的教训相同。
+- 结果见 `docs/alpha/alpha_precheck_results.md`（定稿，D-A33）。
+
