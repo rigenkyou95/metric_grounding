@@ -1,0 +1,147 @@
+# alpha'-0: everywhere-defined corridor free-space lower bound with learned abstention (plan
+# docs/alpha/alpha0_plan.md v2.1, D-A34). Development data only: KITTI 35 drives (7 dev + 28 retired, D-A31.5),
+# DDAD dev 75 scenes, AV2 train 100 logs (city-stratified sample, D-A34.3), vKITTI2 Camera_0 clone/fog/rain (training
+# only). Leave-one-rig-out over KITTI, DDAD, AV2. Section 6 decision rules are fixed in the plan and may be edited by
+# the user until the first held-out result exists; the config is frozen (SHA256 in a pre-registration) before any
+# target-rig run.
+
+name: alpha0_v1
+plan: docs/alpha/alpha0_plan.md
+dev_log: docs/alpha/alpha0_dev_log.md
+decision: D-A34
+seed: 20261208
+
+model:                       # plan 2.1: same weights and settings as the alpha' pre-check (D-A33.2)
+  name: mapanything_apache
+  weights_dir: weights/mapanything_apache
+  weights_sha256: fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201
+  torch_hub_dir: weights/torch_hub
+  intermediate_layers: [7, 11]
+  amp_dtype: bf16
+  memory_efficient_inference: true
+  minibatch_size: 1
+  views: 1
+  intrinsics: K
+  token_source: info_sharing_final       # patch tokens of the last information-sharing block, view 0, fp16
+  token_dim: 1536
+  patch_px: 14
+
+input:                       # zp_crop resize + centre crop (width x height)
+  kitti: {width: 518, height: 168}
+  ddad: {width: 518, height: 336}
+  av2: {width: 392, height: 518}         # portrait 1550 x 2048 kept portrait (plan 5.3), after undistortion
+  vkitti2: {width: 518, height: 168}
+
+rigs:
+  kitti:
+    unit: drive
+    seq_inputs:
+      dev: outputs/20261208-212106_clean_seq_inputs_dev
+      retired: outputs/20261208-202305_clean_seq_inputs_test
+    frames: {dev: 3193, retired: 18894}
+    alpha_pre_infer: outputs/20261220-172149_alpha_pre_infer_kitti        # depth / conf regression check
+    alpha_pre_signals: outputs/20261220-213503_alpha_pre_signals_kitti    # F1 planes and h_ratio reused (v2.1)
+    fallback_plane: {height_m: 1.65, pitch_deg: 0.0, roll_deg: 0.0}
+    h_cal_m: 1.65
+  ddad:
+    unit: scene
+    frames_run: outputs/20261213-004712_ddad_frames_prelim
+    road_masks: outputs/20261213-153259_e3_ddad_road_masks_dev_prelim
+    frames: 6350
+    scenes: 75
+    alpha_pre_infer: outputs/20261220-170325_alpha_pre_infer_ddad
+    alpha_pre_signals: outputs/20261220-175543_alpha_pre_signals_ddad
+    fallback_plane: calibration
+  av2:
+    unit: log
+    data_root_key: av2_sensor_train_alpha0          # configs/paths.yaml
+    meta_root_key: av2_sensor_train_meta
+    sample_csv_key: av2_sensor_train_alpha0_sample
+    camera: ring_front_center
+    undistort: true                                 # radial k1, k2, k3 -> pinhole with the same K (plan 5.3 addendum)
+    max_dt_ms: 50.0                                 # |t_camera - t_lidar| guard (plan 6.3 b)
+    ground_z_ego_m: -0.352                          # gamma-0a measured ground height in the egovehicle frame
+    fallback_plane: calibration                     # camera extrinsic + ground_z_ego_m
+  vkitti2:
+    unit: scene_variant
+    root_key: vkitti2_root
+    scenes: [Scene01, Scene02, Scene06, Scene18, Scene20]
+    variants: [clone, fog, rain]
+    camera: 0
+    frames: 6378
+    depth_scale_m: 0.01                             # 16-bit PNG, centimetres; 65535 = sky / far (invalid)
+    depth_invalid: 65535
+    fallback_plane: calibration                     # per scene H_cal and pitch from the textgt (plan 6.3 d)
+    training_only: true
+
+geometry:                    # X0 constants and D-A33 primary half width
+  corridor: {z_min_m: 3.0, z_max_m: 60.0, h_min_m: 0.5, h_max_m: 2.0, bin_m: 0.5, bins_per_window: 2}
+  half_width_m: 1.0
+  half_width_sensitivity_m: 1.5
+  buffer_m: [1.0, 2.0]                 # left / right buffer bands of the branch-B profile
+  support: {n_min_lidar: 5, n_min_px_lidar: 5, a_min_fraction: 2.0e-4, block_px: 4, block_min_px: 4,
+            min_blocks: 3}
+  d_max_m: 40.0
+  profile_bins: {z_lo_m: 3.0, z_hi_m: 40.0, bin_m: 0.5}          # 74 bins
+  canvas: nearest
+
+method:                      # method side (GT guard)
+  f1: {min_road_pixels: 2000, lmeds_samples: 1000, lmeds_seed: 0, stride: {kitti: 1, ddad: 3, av2: 4, vkitti2: 1}}   # av2 4: ~64k road samples (smoke 6.3 e)
+  segmentation_protocol: configs/protocols/iet_kitti_v1.yaml        # TwinLiteNet++ road masks (AV2, vKITTI2)
+  av2_mask_mode: full                  # full | bottom; decided by smoke check 6.3 (a)
+  conf_uncertainty: inverse            # BtA aggregators on U = 1 / conf (MapAnything conf >= 1)
+  bta: {eds_gradient_threshold: 0.2, eds_window: 3, qfr_min_fraction: 0.01}
+
+head:                        # plan 2.2
+  token_proj_dim: 256
+  queries: 6
+  cross_layers: 2
+  heads: 8
+  branch_b_hidden: 256
+  fusion_hidden: 512
+  dropout: 0.1
+  eps_u: 0.01
+  quantiles: [0.5, 0.1]
+
+training:                    # plan 2.3; training rigs only
+  val_fraction: 0.15
+  oof_folds: 2
+  nominal_lambda: 1.0
+  epochs: 30
+  early_stop_patience: 5
+  batch_frames: 64
+  lr: 3.0e-4
+  weight_decay: 0.01
+  occupancy_loss_weight: 0.5
+  rig_balance: per_step_one_batch_per_rig   # every optimizer step accumulates one batch_frames batch of EACH training rig,
+                                     # equal weight (mean of the per-rig batch means); epoch = ceil(max rig frames / batch_frames)
+                                     # steps; smaller rigs cycle, reshuffled by group per pass (alpha0/training.py).
+                                     # Early stopping: equal-weight mean of the per-rig validation losses.
+  ablations: [no_branch_a, no_branch_b, no_occupancy, no_h_ratio, h_cal_only]   # plan 2.4 / 3; final head only
+  split_unit: physical_scene         # splits (85 / 15, 2-fold OOF) over physical scenes: vKITTI2 Scene01..Scene20 with
+                                     # their clone / fog / rain variants together; other rigs: drive / scene / log
+  folds:
+    kitti: {train: [ddad, av2]}                      # no vKITTI2 when KITTI is the target
+    ddad: {train: [kitti, av2, vkitti2]}
+    av2: {train: [kitti, ddad, vkitti2]}
+
+gbdt:                        # baseline (iii)
+  quantile: 0.90
+  max_iter: 300
+  learning_rate: 0.05
+  max_leaf_nodes: 31
+  eps_u: 0.01
+
+evaluation:
+  lidar_plane: {z_range_m: [3.0, 40.0], half_width_m: 5.0, band_m: 0.5, lmeds_samples: 1000, min_points: 50}
+  crc: {alpha: 0.10, k: 20, beta: 0.10, splits: 200, seed: 20261208, reject_rates: [0.0, 0.10, 0.20]}
+  tau_clear_m: [20.0, 10.0]
+  lambda_grid: {max: 20.0, step: 0.005}
+  distance_bins_m: [3.0, 10.0, 20.0, 40.0]
+
+smoke:
+  kitti_drives: 1
+  ddad_scenes: 1
+  av2_logs: 5
+  vkitti2_scene_variants: 1
+  read_throughput_gb: 2.0

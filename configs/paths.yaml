@@ -73,3 +73,6 @@ zp:                                # Zp pre-check (docs/z/zp_plan.md v2, D-A30)
     "2011_09_26": "E:/research/datasets/kitti_calib_extra/2011_09_26_zip/2011_09_26/calib_imu_to_velo.txt"
 
 av2_sensor_train_meta: "E:/research/datasets/av2_sensor_train_meta"   # D-A31.6: AV2 Sensor train only (700 logs): annotations, ego poses, calibration; no val/test, no images/LiDAR
+av2_sensor_train_alpha0: "E:/research/datasets/av2_sensor_train_alpha0"   # D-A34.3: ring_front_center + lidar of the 100 sampled AV2 train logs only
+av2_sensor_train_alpha0_sample: "E:/research/datasets/av2_sensor_train_alpha0_lists/av2_train_alpha0_sample.csv"   # SHA256 8aa24831...4b755
+vkitti2_root: "E:/research/datasets/vkitti2"   # D-A34.3: textgt, rgb, depth (Camera_0 clone / fog / rain unpacked)
