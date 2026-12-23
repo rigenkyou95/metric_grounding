@@ -829,3 +829,33 @@ Research-statement check (D-A19a): serves the core question. alpha'-0 asks wheth
 free-space lower bound with abstention gives a finite-sample scene-level guarantee when missed obstacles count
 (sub-question 1, reliability; sub-question 2, the abstention region as an operating boundary; sub-question 3,
 verifiable guarantees). Not off the main line.
+
+## 2026-12-24: D-A35 alpha'-0 closed: FAIL, no rescue, direction review next (status: accepted, user 2026-12-24)
+
+- D-A35.1 (verdict): the pre-registered alpha'-0 run (737e1c7, clean; `docs/alpha/alpha0_results.md`) is accepted as
+  **FAIL**. On all three target rigs (KITTI, DDAD, AV2) A1a and A1b hold (CRC risk 0.057-0.062, SSR 0.907-0.917), A2
+  and A3 fail. A4 passes on 0 of 3 rigs, so the learned abstention score is not a contribution.
+- D-A35.2 (no rescue): thresholds, rules and frozen numbers stay as they are; no rescue variant is run (plan 6.1,
+  D-A27.5). alpha'-0 is closed.
+- D-A35.3 (what the run supports): the guarantee comes from the scene-level calibration, not from the learned head;
+  the one-parameter baselines meet it too. The road-height correction (ii) with one lambda is tighter than the head on
+  DDAD and AV2 (0.506 / 0.430 against 0.576 / 0.496).
+- D-A35.4 (post-hoc diagnostics, exploratory; results Section 6.1, `outputs/20261224-012139_alpha0_closeout_diag`):
+  - u = softplus(q50 - q10) + 0.01 is nearly constant because softplus(0) = ln 2, so the plan 1.2 statement
+    "lambda = 1 is about the q10 bound" is wrong. Replacing u by max(q50 - q10, 0.01) on the stored predictions gives
+    0.583 / 0.618 / 0.429 against 0.504 / 0.506 / 0.430 for (ii): worse on KITTI and DDAD, equal on AV2. The formula
+    is a real defect but not the only cause.
+  - q50 regressed from scratch brings back rig-level biases (+0.20 / -0.21 / +0.15) that (ii) had reduced to within
+    0.025, with a wider right tail.
+  - These findings do not justify an alpha'-1 rerun by themselves.
+- D-A35.5 (next): a zero-GPU ceiling decomposition of (ii) on the existing tables (exploratory), then
+  `docs/alpha/replanning_after_alpha0.md`. No training code, no GPU run and no new data before the user approves that
+  document. AV2 val / test and nuScenes stay untouched. The target stays a CVPR-level method paper, not an audit or
+  negative-result paper (D-A27.5).
+
+Research-statement check (D-A19a): closing serves the core question. The run answers part of sub-question 1
+(reliability) and sub-question 3 (verifiable guarantees): a finite-sample scene-level guarantee with missed obstacles
+counted is attainable, but the learned head does not make it more useful than road-height correction with one
+calibrated scalar. Sub-question 2 (operating boundary by abstention) is not supported by r_hat. The ceiling
+decomposition asks whether the bound can still become useful, not only whether error can be reduced. Not off the main
+line.

@@ -1,6 +1,6 @@
 # α'-0 开发记录
 
-计划：`docs/alpha/alpha0_plan.md` v2.1（D-A34，1396f21）。配置：`configs/experiments/alpha0_v1.yaml`。
+计划：`docs/alpha/alpha0_plan.md` v2.2（737e1c7；初版 v2.1 见 1396f21，D-A34）。配置：`configs/experiments/alpha0_v1.yaml`。
 
 ## 2026-12-21 数据（第二步下载，用户一次性批准）
 
@@ -83,3 +83,18 @@ KITTI 重算的 d̂ 与 D-A33 signals 逐帧相同；KITTI、DDAD 的 d* 与 D-A
 评估 `outputs/20261221-170759_alpha0_eval_ddad_smoke`（三个新 CSV 都写出）。`…170412`、`…170457`、`…170518` 训练和
 `…170548`（失败）、`…170602` 评估是修订过程中的中间运行，不引用。测试：`tests/test_alpha0.py` 27 个全部通过（mg-ff3d、mg-repro）。
 
+## 2026-12-21 至 12-23 正式运行（预注册第 3 节，commit 737e1c7，干净）
+
+- 步骤 1–4（12-21 17:24 至 12-22 03:38）：
+  - 帧表 `outputs/20261221-172445_alpha0_frames`；
+  - 掩码 `…172455_alpha0_masks_av2_full`、`…180110_alpha0_masks_vkitti2_full`；
+  - 缓存 `…180505` kitti、`…183829` ddad、`…185619` av2、`…194225` vkitti2；
+  - 特征 `…195154` kitti、`…201226` ddad、`…203757` av2、`20261222-002434` vkitti2；
+  - 标签 `20261222-022453` kitti、`…031356` ddad、`…032517` av2、`…033121` vkitti2；
+  - H_cal 复核 `20261222-033730_alpha0_smoke_checks`：15 组，0 组超过 5 cm，最大差 1.4 cm（`Scene02_clone`，0.0141 m）。
+- 步骤 5 的两次技术中断（同一配置重跑，中断的目录原样保留，没有 manifest，不算结果，没有在目标机型上评估过）：
+  - `20261222-033835_alpha0_train_kitti`：05:32 中断，与 Claude 桌面应用重启同时；
+  - `20261222-133212_alpha0_train_kitti`：15:12:31 之后中断，进程消失，没有报错，应用在 15:16:13 重启。
+  - 之后由用户在自己的 cmd 窗口启动，没有再中断。
+- 训练不是逐位确定的：同一种子的三次 KITTI 折训练，验证损失从 OOF 头第 3–6 个 epoch 起分开。
+- 步骤 5–6 的正式运行和结果见 `docs/alpha/alpha0_results.md`。判定：不通过（A1 三个机型都过，A2、A3 都不过；A4 0 / 3）。
