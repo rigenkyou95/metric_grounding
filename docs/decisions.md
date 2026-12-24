@@ -859,3 +859,46 @@ counted is attainable, but the learned head does not make it more useful than ro
 calibrated scalar. Sub-question 2 (operating boundary by abstention) is not supported by r_hat. The ceiling
 decomposition asks whether the bound can still become useful, not only whether error can be reduced. Not off the main
 line.
+
+## 2026-12-24: D-A36 single-frame alpha' closed, five experiment constraints adopted, direction H rejected, next: 2D certifiable free space (status: accepted, user 2026-12-24)
+
+Basis: `docs/alpha/replanning_after_alpha0.md` v2 and its post-hoc diagnostics (exploratory; preliminary runs
+`outputs/20261224-015542_alpha0_ceiling_diag`, `outputs/20261224-015806_alpha0_local_diag`,
+`outputs/20261224-020940_alpha0_attribution_diag`, `outputs/20261224-015838_alpha0_scene_sheets`).
+
+- D-A36.1 (closed): the single-frame 1.0 m corridor lower bound (alpha') is closed as a direction. Without the
+  scenes with suspect GT, removing the scene scale shift and all misses by oracle lowers the CRC conservativeness of
+  (ii) road by 0.248 / 0.007 / 0.144 (KITTI / DDAD / AV2). DDAD has no room left, and the rest comes mainly from
+  misses. The corridor edge (half-width 1.0 -> 0.8 m) explains 58 % / 18 of 19 frames / 42 % of the remaining
+  violations. The verdict of alpha'-0 (D-A35) is unchanged.
+- D-A36.2 (constraints): the five rules of replanning Section 4 are adopted and bind every experiment from the next
+  pre-check on: (1) a LiDAR near-obstacle rule robust to rain, fog and floating returns, fixed before any method
+  residual is seen; (2) a minimum number of obstacle frames per scene, fixed in advance; (3) every k = 20 result
+  also reports the limit without the finite-sample correction; (4) a straight hard-edged corridor is no longer the
+  only decision quantity; (5) (ii) road is the baseline from day one.
+- D-A36.3 (rejected): direction H (hindsight self-calibration) and its pre-check H0 are not started. Reasons:
+  - the stored persistence table already puts H0's loose upper limit (violating frames with a good, closer
+    detection within 3 s; object identity not checked) at 49.6 % / 26.3 % / 75.6 %, below the proposed 60 % bar on
+    two of three rigs; v1 of the document showed only the missed-frame rows (59.4 % / 61.8 % / 64.8 %);
+  - on DDAD without the suspect scenes, calibration with no finite-sample cost gains only 0.044 (0.175 -> 0.131),
+    and the k = 20 penalty is artificial for calibration per vehicle model;
+  - driving on does not prove that a moving lead vehicle was absent, a rigid ego pose does not transfer moving
+    objects, the same model repeats its own blind spots, and monocular odometry without OXTS / CAN takes its metric
+    scale from H_cal / c_F1 again (shared scale bias);
+  - H0 would still use the 1.0 m hard corridor (against constraint 4), and "risk <= 0.15" is weaker than no
+    target-rig calibration at all (k = 0 (ii) road, CRC: risk 0.131 / 0.043 / 0.051).
+- D-A36.4 (next, zero GPU): candidate A, certifiable 2D free space in polar / BEV form with three states (certifiably
+  free, occupied, undecidable). Two documents for the user's review before any implementation:
+  `docs/m/m_lit_notes.md` (full-text reading of alpha-OCC, functional conformal distance fields / FCP-MPC, Perceive
+  with Confidence 2403.08185, CoSMO 2610.18321, UnsDrive 2608.09098, and an explicit answer on whether a method gap
+  exists) and `docs/m/m0_plan.md` (a CPU-only ceiling pre-check M0 on the cached three-rig data, with the 2D version
+  of (ii) road as the baseline and pass / stop thresholds written down before any result). No application code, no GPU
+  run and no new data before the user approves the plan. If M0 misses its thresholds, the candidate stops without a
+  rescue variant. AV2 val / test and nuScenes stay untouched. The target stays a CVPR-level method paper (D-A27.5).
+
+Research-statement check (D-A19a): serves the core question. Closing alpha' and rejecting H are decisions about
+evidence: the remaining room is too small or cannot be measured as proposed (sub-question 1, reliability). Candidate A
+asks where a monocular system may declare space free, with a stated risk (sub-questions 1 and 3), and which regions it
+must declare undecidable, separating what is geometrically hidden from what the model does not know (sub-question 2,
+operational boundaries). It does not aim at lower depth error by itself. Not off the main line. Whether a method gap
+exists is open until the literature notes and M0 are reviewed.
