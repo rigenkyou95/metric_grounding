@@ -880,7 +880,9 @@ byte-identical to the preliminary runs `20261224-015542`, `-015806`, `-020940`, 
 - D-A36.3 (rejected): direction H (hindsight self-calibration) and its pre-check H0 are not started. Reasons:
   - the stored persistence table already puts H0's loose upper limit (violating frames with a good, closer
     detection within 3 s; object identity not checked) at 49.6 % / 26.3 % / 75.6 %, below the proposed 60 % bar on
-    two of three rigs; v1 of the document showed only the missed-frame rows (59.4 % / 61.8 % / 64.8 %);
+    two of three rigs; v1 of the document showed only the missed-frame rows (59.4 % / 35.3 % / 64.8 %; corrected
+    2026-12-24: DDAD was given as 61.8 %, a window of 30 frames read as 3 s, but 36 of its 75 scenes are 1 Hz; the
+    violating-frame row is the same with true time windows);
   - on DDAD without the suspect scenes, calibration with no finite-sample cost gains only 0.044 (0.175 -> 0.131),
     and the k = 20 penalty is artificial for calibration per vehicle model;
   - driving on does not prove that a moving lead vehicle was absent, a rigid ego pose does not transfer moving

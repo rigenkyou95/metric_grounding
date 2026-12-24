@@ -76,3 +76,27 @@ def test_persistence_counts_stay_inside_the_scene():
     assert r["prev_1"] == pytest.approx(2 / 3) and r["prev_2"] == pytest.approx(1.0)
     assert r["next_1"] == pytest.approx(1 / 3) and r["next_2"] == pytest.approx(2 / 3)
     assert r["next_closer_2"] == pytest.approx(1 / 3)          # y 1.5 < 2.0 but not < 1.0
+
+
+def test_seconds_parses_kitti_and_ddad_stamps():
+    assert da.seconds(["2011-09-26 13:02:25.594360375", "2011-09-26 13:02:26.594360375"]).tolist() == pytest.approx([0, 1])
+    assert da.seconds(["2465-01-12T17:27:18.931470Z", "2465-01-12T17:27:19.031470Z"]).tolist() == pytest.approx([0, 0.1])
+
+
+def test_av2_times_are_scene_relative():
+    rows = [{"group": g, "frame": f} for g, f in (("a", "1000000000"), ("a", "1100000000"), ("b", "5000000000"))]
+    assert da.frame_times("av2", rows).tolist() == pytest.approx([0.0, 0.1, 0.0])
+
+
+def test_persistence_time_uses_seconds_not_frames():
+    bad, good = np.array([1, 0, 0, 0], bool), np.array([0, 0, 0, 1], bool)
+    y, scene = np.array([3.0, 3.0, 3.0, 1.0]), np.array(list("aaaa"))
+    fast = da.persistence_time(bad, good, y, scene, np.arange(4) * 0.1)
+    slow = da.persistence_time(bad, good, y, scene, np.arange(4) * 1.0)
+    assert fast["next_1s"] == 1 and slow["next_1s"] == 0 and slow["next_2s"] == 0      # the good frame is 0.3 s / 3 s ahead
+    assert slow["next_3s"] == slow["next_closer_3s"] == 1 and slow["prev_3s"] == 0
+    assert fast["n_in_1hz_scenes"] == 0 and slow["n_in_1hz_scenes"] == 1
+    back = da.persistence_time(bad[::-1], good[::-1], y, scene, np.arange(4) * 1.0)
+    assert back["prev_2s"] == 0 and back["prev_3s"] == 1 and back["next_3s"] == 0
+    with pytest.raises(ValueError):
+        da.persistence_time(bad, good, y, scene, np.zeros(4))

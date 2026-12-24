@@ -10,6 +10,8 @@ Reads the outputs of diag_alpha0_ceiling.py and diag_alpha0_local.py plus the st
    - "top1/2/3/5": the scenes with the largest own lambda (always lowers the cost by construction).
 3. persistence.csv: is a missed / violating frame an isolated flicker? Frame-level only: the detection found nearby in
    time is not checked to be the same object (no ego motion is used), so the shares are upper limits.
+   Columns *_<w>s use windows in SECONDS from the recorded timestamps; columns *_<w> count FRAMES and must not be read
+   as time: 36 of the 75 DDAD development scenes are recorded at 1 Hz, the other scenes and rigs at about 10 Hz.
 Nothing here changes the frozen verdict of alpha'-0.
 
 Usage (mg-ff3d): python scripts/diag_alpha0_attribution.py --local outputs/<local run>
@@ -21,6 +23,7 @@ import argparse
 import json
 import math
 import sys
+from datetime import datetime
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -99,6 +102,61 @@ def sens(rig):
     return out
 
 
+def seconds(stamps):
+    """ISO time strings -> float seconds since the first one (KITTI has nanoseconds, cut to microseconds)."""
+    v = [datetime.fromisoformat(x.strip().rstrip("Z")[:26]) for x in stamps]
+    return np.array([(a - v[0]).total_seconds() for a in v])
+
+
+def frame_times(rig, rows, hashes=None):
+    """Recording time in seconds (scene-relative) of every row; evaluation-side metadata only."""
+    from metric_grounding.utils.config import load_yaml
+    from metric_grounding.utils.hashing import sha256_file
+    if rig == "av2":                                               # the frame name is the camera time in ns
+        ns = [int(r["frame"]) for r in rows]
+        first = {}
+        for r, t in zip(rows, ns):
+            first[r["group"]] = min(t, first.get(r["group"], t))
+        return np.array([(t - first[r["group"]]) / 1e9 for r, t in zip(rows, ns)])
+    paths = load_yaml(REPO / "configs" / "paths.yaml")
+    table = {}
+    for g in dict.fromkeys(r["group"] for r in rows):
+        if rig == "kitti":
+            f = Path(paths["kitti_raw_root"]) / g[:10] / g / "image_02" / "timestamps.txt"
+            table[g] = seconds(f.read_text().split("\n")[:-1])
+        else:
+            from metric_grounding.data.ddad import scene_frames, scene_json_path
+            d = Path(paths["e3_ddad"]["ddad_root"]) / "ddad_train_val" / g
+            f, fs = scene_json_path(d), scene_frames(d)
+            if [x.sample_idx for x in fs] != list(range(len(fs))):
+                raise ValueError(f"{g}: sample indices are not 0..n-1")
+            table[g] = seconds([x.timestamp for x in fs])
+        if hashes is not None:
+            hashes[str(f)] = sha256_file(f)
+    return np.array([table[r["group"]][int(r["frame"])] for r in rows])
+
+
+def persistence_time(bad, good, y, scene, t, windows=(1, 2, 3), tol=0.05):
+    """As ``persistence``, with windows in seconds: a frame counts when it is at most w + tol seconds away."""
+    c = {f"{k}_{w}s": 0 for k in ("prev", "next", "next_closer") for w in windows}
+    slow = 0
+    for s in np.unique(scene):
+        i = np.flatnonzero(scene == s)
+        b, g, ys, ts = bad[i], good[i], y[i], t[i]
+        if (np.diff(ts) <= 0).any():
+            raise ValueError(f"{s}: time does not increase")
+        if len(ts) > 1 and np.median(np.diff(ts)) > 0.5:
+            slow += int(b.sum())
+        for k in np.flatnonzero(b):
+            dt = ts - ts[k]
+            for w in windows:
+                q = g & (dt > 0) & (dt <= w + tol)
+                c[f"prev_{w}s"] += bool((g & (dt < 0) & (dt >= -w - tol)).any())
+                c[f"next_{w}s"] += bool(q.any())
+                c[f"next_closer_{w}s"] += bool((ys[q] < ys[k]).any())
+    return {k: v / max(1, int(bad.sum())) for k, v in c.items()} | {"n_in_1hz_scenes": slow}
+
+
 def persistence(bad, good, y, scene, windows=(10, 20, 30)):
     """Run lengths of bad frames, and the share with a good frame in the previous / next w frames of the scene
     (closer: that next good frame also has a smaller true distance y)."""
@@ -127,8 +185,11 @@ def persist(job):
     res = np.where(det, np.minimum(dc.LD, np.where(det, T["log_road"], 0.0)), dc.LD) - T["y"]
     clean = np.array([not is_suspect(rig, s) for s in T["scene"]])
     good = T["obs"] & det & (res <= lam)
+    hashes = {}
+    t = frame_times(rig, T["rows"], hashes)
     return [{"rig": rig, "kind": k, "obstacle_frames": int(T["obs"].sum())} | persistence(b & clean, good, T["y"], T["scene"])
-            for k, b in (("missed", T["obs"] & ~det), ("violating", T["obs"] & (res > lam)))]
+            | persistence_time(b & clean, good, T["y"], T["scene"], t)
+            for k, b in (("missed", T["obs"] & ~det), ("violating", T["obs"] & (res > lam)))], hashes
 
 
 def attribute(rows):
@@ -174,12 +235,14 @@ def main() -> int:
     inp = {f"{loc.name}/{x}": sha256_file(loc / x) for x in ("manifest.json", "per_frame.csv")}
     inp |= {f"{d}/{x}": sha256_file(o / d / x) for v in dc.RUNS.values() for d, x in
             ((v[0], "predictions_target.csv"), (v[1], "features_per_frame.csv"), (v[2], "labels_per_frame.csv"))}
-    (rd / "input_sha256.json").write_text(json.dumps(inp, indent=0), encoding="utf-8")
     ex, ne = attribute(rows)
     with ProcessPoolExecutor(3) as pool:
-        pe = pool.map(persist, [(k, next(r["lambda"] for r in rows if r["rig"] == k)) for k in dc.RUNS])
+        pe = list(pool.map(persist, [(k, next(r["lambda"] for r in rows if r["rig"] == k)) for k in dc.RUNS]))
         se = [r for a in pool.map(sens, dc.RUNS) for r in a]
-        pe = [r for a in pe for r in a]
+        for a in pe:
+            inp |= a[1]                                            # timestamp files
+        pe = [r for a in pe for r in a[0]]
+    (rd / "input_sha256.json").write_text(json.dumps(inp, indent=0), encoding="utf-8")
     keys = list(dict.fromkeys(k for r in se for k in r))
     write_csv(rd / "attribution.csv", ex)
     write_csv(rd / "nonexclusive.csv", ne)
