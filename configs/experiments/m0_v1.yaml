@@ -20,8 +20,8 @@ ddad_origin_cam_m: [0.0, -0.4, 0.0]                   # approximate viewpoint: t
 lidar_density_per_deg2: {kitti: 17.5, ddad: 36.7, av2: 14.1}   # medians of run_m0_labels.py --measure (LiDAR only)
 el_min_percentile: 0.5                                # lowest beam angle of each sweep, |azimuth| <= 20 deg
 
-filter:                                               # plan 2.2
-  n_floor: 3
+filter:                                               # plan 2.2: reject only when F3 fails and foot == 0
+  n_floor: 3                                          # n_floor ... target_h_m: F1, diagnostic only
   expected_fraction: 0.1
   target_w_m: 0.3
   target_h_m: 0.5
@@ -30,11 +30,13 @@ filter:                                               # plan 2.2
   foot_side_m: 0.2
   foot_front_m: 0.5
   foot_back_m: 1.5
-  pen_min: 0.25
+  pen_min: 0.25                                       # pen_*: F2, diagnostic only
   pen_margin_m: 1.0
   f3_dr_m: 3.0
   f3_dtheta_deg: 3.0
-  f3_n: 3
+  f3_n: 1
+  f3_dh_m: 0.15                                       # neighbour pool: height margin; angle / range margin = f3_dtheta / f3_dr
+  f3_r_floor_m: 1.0
 neighbour_dt_s: [0.04, 0.16]                         # 10 Hz DDAD scenes jitter: 0.049999-0.150012 s measured
 
 pool:                                                 # plan 2.4
@@ -51,10 +53,11 @@ path:                                                 # plan 3.3
   min_points: 3
   fan_kappa: [0.0, 0.01, -0.01, 0.02, -0.02, 0.04, -0.04]
 
-blind_review:                                         # plan 2.5
+blind_review:                                         # plan 2.5; quotas of the SECOND review (first: 40 / 20)
   split_m: 10.0                                       # near: r < split_m, far: r >= split_m
-  per_kind:                                           # sheets of EACH kind (rejected and kept); 40 per rig, 120 in all
-    near: {kitti: 14, ddad: 13, av2: 13}
-    far: {kitti: 6, ddad: 7, av2: 7}
-  exclude_keys:                                       # frames already seen with their key in the rendering check
+  per_kind:                                           # sheets of EACH kind (rejected and kept), 120 in all
+    near: {kitti: 12, ddad: 8, av2: 10}
+    far: {kitti: 6, ddad: 12, av2: 12}
+  exclude_keys:                                       # frames already seen: rendering check and first review
     - outputs/20261224-130424_m0_blind_review_smoke/key_sealed.csv
+    - outputs/20261224-141013_m0_blind_review/key_sealed.csv

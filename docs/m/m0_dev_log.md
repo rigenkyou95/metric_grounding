@@ -57,3 +57,71 @@ Two empty `..._m0_labels_{ddad,av2}_smoke` starts at 12:54 failed because two ru
 
 - Ego compensation on real sweeps (static structure, median nearest-point distance, next sweep vs current sweep):
   KITTI 0.183 -> 0.047 m, DDAD 0.076 -> 0.021 m, AV2 0.233 -> 0.036 m and 0.159 -> 0.035 m.
+
+## M0-a full run and blind review (2026-12-24, clean at 8228cb8)
+
+| Rig | Run (`outputs/`) | Frames | Bins clean / suspect / none (%) |
+|---|---|---|---|
+| KITTI | `20261224-131944_m0_labels_kitti` | 3,363 | 63.9 / 6.5 / 29.6 |
+| DDAD | `20261224-133111_m0_labels_ddad` | 6,350 | 56.3 / 4.8 / 38.9 |
+| AV2 | `20261224-135628_m0_labels_av2` | 10,000 | 60.8 / 5.1 / 34.1 |
+
+Blind review `20261224-141013_m0_blind_review`: 120 clusters judged by Claude from the sheets; verdicts locked
+(SHA256 `7d0b5880...83a7cf`) before the key was opened. Table: verdicts before the user's rulings (next section).
+
+| | true | false | borderline | limit | result |
+|---|---|---|---|---|---|
+| rejected (60) | 46 (76.7 %) | 7 | 7 | true <= 20 % | **FAIL** (88.3 % with borderline against the rule) |
+| kept (60) | 59 | 0 | 1 | false <= 5 % | pass (1.7 % with borderline against the rule) |
+
+- Causes of the 46 wrong rejections: F1 only 36 (21 of them had >= 3 points but fewer than 10 % of the expected
+  returns), F2 only 9, F1 + F3 1.
+- F2 alone was wrong in 9 of 9 cases. All 5 rejected clusters judged floating noise fail F3; the other 2 false ones are
+  grass banks above the road plane.
+- The sheets show the points, so a very small cluster hints at a rejection; the review is not fully blind in that sense.
+- `front_share` is NaN for 49 of 519,268 clean bins (empty image box); to be handled in step 3.
+
+## Filter revision after the blind review (2026-12-24, the only one allowed by plan 2.5)
+
+User spot check of 28 sheets: the FAIL stands. Rulings on the borderline cases: 052, 088, 115 are true obstacles; 009,
+012, 013, 046 are roadside vegetation (not airborne noise); 045 (kept) leans false. Final counts: rejected 49 true
+(81.7 %) / 7 false / 4 vegetation; kept 59 true / 1 false (1.7 %).
+
+Changes (user decision):
+
+- Reject only when **F3 fails and foot == 0**. F1 and F2 are recorded as diagnostics and never reject.
+- F3 neighbour pool (bug fix): neighbour sweeps were cut by the image ROI and by the sector limits of the current frame,
+  so real objects near 40 m, 3 m or the +-22 deg edges lost their match. Now no ROI, |theta| <= 25 deg, r in [1, 43] m,
+  height [0.35, 2.15] m.
+- `f3_n` 3 -> 1.
+
+**Declared limit of the rule:** it removes only temporally isolated floating returns. It no longer stops persistent rain
+or spray (AV2 27fba275, 12071817), and it does nothing in the 36 DDAD 1 Hz scenes (including 000029 and 000034), where F3
+is not applicable. These 4 suspicious scenes stay in the primary analysis; their effect is shown by the planned
+sensitivity row without them.
+
+LiDAR-only count with the new code (PRELIMINARY, dirty tree; `outputs/20261224-160920_m0_f3_revision_count`, script stored
+in the run). First candidates cannot change and the new rejected set is a subset of the old {F3 fails, foot == 0}, so
+only the 907 frames holding such a bin were recomputed. Cells: clusters / scenes / frames.
+
+| Rig | old rule, F3 fails and foot == 0: r < 10 m, r >= 10 m (clusters / scenes) | new rule, r < 10 m | new rule, r >= 10 m |
+|---|---|---|---|
+| KITTI | 45 / 16, 80 / 28 | 17 / 9 / 16 | 8 / 5 / 8 |
+| DDAD | 17 / 9, 121 / 21 | 16 / 8 / 13 | 55 / 12 / 46 |
+| AV2 | 525 / 60, 626 / 88 | 161 / 54 / 145 | 301 / 77 / 283 |
+
+- 558 clusters in all: 0.02 % (KITTI), 0.04 % (DDAD) and 0.16 % (AV2) of the candidates. The labels are now close to
+  unfiltered. AV2 12071817 holds 67 of them (its suspect bins drop from 2,032 to 67), 27fba275 holds 8.
+- After removing the frames already seen in a review: KITTI 16 / 7, DDAD 11 / 46, AV2 141 / 281 frames (near / far).
+- Clusters of the first review: 049 (trailer at 40.0 m) now passes (196 points in the new pool, 2 in the old one). Of the
+  five floating-noise clusters 003, 019, 039, 120 have no neighbour point and are rejected; **081 has 1 point in both
+  the old and the new pool, so it passes with f3_n = 1.** 058 and 080 (grass banks) pass as well.
+- 4 of the 558 rejected clusters stand where the lowest beam cannot see the foot zone (foot == 0 there says nothing).
+- Smoke of the real entry point, one full scene per rig (`20261224-161220_m0_labels_kitti_smoke`,
+  `-161219_..._ddad_smoke`, `-161220_..._av2_smoke`): r_first, foot, F1 and F2 identical to the 8228cb8 runs; rejected
+  bins 3 / 13 / 67, equal to the count above.
+- No image was opened for this count.
+- Second blind review, fixed by the user before any sampling: r < 10 m 30 + 30 (KITTI / DDAD / AV2 12 / 8 / 10 per kind),
+  r >= 10 m 30 + 30 (6 / 12 / 12); frames seen before are excluded. Roadside vegetation and grass banks count as true
+  obstacles (marked in the note); airborne noise, rain or spray, and drivable road points raised by a plane error count
+  as false. `f3_n` stays 1.

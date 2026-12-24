@@ -35,9 +35,7 @@ def target(theta_deg, r, heights=(0.6, 1.8), n=60, seed=0, spread=0.1, depth=0.1
 
 
 def neighbour(X):
-    f = frame(X)
-    m = ml.band(f, SEC)
-    return f.theta[m], f.r[m]
+    return ml.neighbour_pool(X, CAM_H - X[:, 1], SEC, RULE)
 
 
 def label(X, neighbours=(), **kw):
@@ -65,10 +63,11 @@ def test_solid_target_is_clean_and_distance_right():
     assert (p["f1"][22], p["f2"][22], p["f3"][22]) == (1, 1, 1)
 
 
-def test_f1_rejects_isolated_near_points_but_keeps_far_ones():
+def test_f1_is_a_diagnostic_and_does_not_reject():
     spec = ml.LidarSpec(20.0, -25.0)
-    near = label(target(0.5, 4.0, n=5), spec=spec)
-    assert near["n_exp"][22] > 500 and near["f1"][22] == 0 and near["status"][22] == ml.SUSPECT
+    X = target(0.5, 4.0, n=5)
+    near = label(X, [neighbour(X)], spec=spec)
+    assert near["n_exp"][22] > 500 and near["f1"][22] == 0 and near["status"][22] == ml.CLEAN
     far = label(target(0.5, 35.0, n=5), spec=spec)
     assert far["f1"][22] == 1
 
@@ -82,11 +81,25 @@ def floating_plume(seed=1):
     return d * R[:, None]
 
 
-def test_f2_rejects_floating_penetrable_cluster_and_next_return_is_the_wall():
-    p = label(floating_plume())
-    b = 22
-    assert p["f2"][b] == 0 and p["pen"][b] > 0.5 and p["status"][b] == ml.SUSPECT
+def test_unconfirmed_floating_cluster_is_rejected_and_next_return_is_the_wall():
+    X, b = floating_plume(), 22
+    p = label(X, [neighbour(X[X[:, 2] > 15])])                               # the neighbour sweep sees only the wall
+    assert p["f2"][b] == 0 and p["pen"][b] > 0.5 and (p["f3"][b], p["foot"][b], p["status"][b]) == (0, 0, ml.SUSPECT)
     assert np.isnan(ml.r_star(p)[b]) and abs(p["r_first"][b] - 6.0) < 0.1 and abs(p["r_next"][b] - 25.0) < 0.2
+
+
+def test_persistent_spray_is_kept_by_design():
+    """Declared limit of the rule (plan 2.2): a plume confirmed by a neighbour sweep, or without any neighbour sweep
+    (1 Hz scenes), stays an obstacle although F2 fails."""
+    for nb in ([neighbour(floating_plume(seed=2))], []):
+        p = label(floating_plume(), nb)
+        assert p["f2"][22] == 0 and p["status"][22] == ml.CLEAN
+
+
+def test_unconfirmed_cluster_that_touches_the_ground_is_kept():
+    X = np.vstack([target(0.5, 12.0), target(0.5, 12.0, heights=(0.25, 0.45), n=5)])
+    p = label(X, [(np.zeros(0), np.zeros(0))])
+    assert p["f3"][22] == 0 and p["foot"][22] > 0 and p["status"][22] == ml.CLEAN
 
 
 def test_f2_keeps_penetrable_cluster_that_touches_the_ground():
@@ -111,6 +124,25 @@ def test_f3_one_match_is_enough_and_no_neighbour_is_not_applicable():
     assert label(X, [empty, neighbour(target(1.5, 13.5))])["f3"][22] == 1
     assert label(X, [neighbour(target(0.5, 15.8))])["f3"][22] == 0            # more than 3 m away
     assert label(X, [neighbour(target(5.0, 12.0))])["f3"][22] == 0            # more than 3 deg away
+    assert label(X, [neighbour(target(0.5, 13.0, n=1))])["f3"][22] == 1       # one point is enough
+
+
+@pytest.mark.parametrize("now, then", [((0.5, 39.8), (0.5, 40.5)), ((0.5, 3.2), (0.5, 2.5)),
+                                       ((21.5, 12.0), (22.8, 12.0)), ((-21.5, 12.0), (-22.8, 12.0))])
+def test_f3_object_leaving_the_sector_in_the_neighbour_sweep_keeps_its_match(now, then):
+    X, Y = target(*now, spread=0.02), target(*then, spread=0.02)
+    assert not ml.band(frame(Y), SEC).any()                                   # the unwidened band would lose it
+    p, b = label(X, [neighbour(Y)]), int(pp.bin_index(np.array([now[0]]), SEC)[0])
+    assert p["f3"][b] == 1 and p["status"][b] == ml.CLEAN
+
+
+def test_neighbour_pool_limits():
+    def n(theta, r, h):
+        t = math.radians(theta)
+        return len(ml.neighbour_pool(np.array([[r * math.sin(t), CAM_H - h, r * math.cos(t)]]), np.array([h]), SEC, RULE)[0])
+    assert [n(24.9, 12, 1), n(25.1, 12, 1), n(-24.9, 12, 1), n(-25.1, 12, 1)] == [1, 0, 1, 0]
+    assert [n(0, 1.1, 1), n(0, 0.9, 1), n(0, 42.9, 1), n(0, 43.1, 1)] == [1, 0, 1, 0]
+    assert [n(0, 12, 0.36), n(0, 12, 0.34), n(0, 12, 2.14), n(0, 12, 2.16)] == [1, 0, 1, 0]
 
 
 def test_neighbour_indices_time_gap_and_ends():
@@ -165,10 +197,14 @@ def test_blind_draw_strata_scene_spread_and_exclusion():
     assert P[("far", ml.SUSPECT)] == [("s", "a", 1)] and P[("far", ml.CLEAN)] == []
 
 
+def test_filter_of_the_config_matches_the_rule_defaults():
+    assert ml.Rule(**load_yaml(rs.REPO / "configs/experiments/m0_v1.yaml")["filter"]) == RULE
+
+
 def test_blind_review_quota_of_the_config():
     q = load_yaml(rs.REPO / "configs/experiments/m0_v1.yaml")["blind_review"]["per_kind"]
-    assert sum(q["near"].values()) == 40 and sum(q["far"].values()) == 20
-    assert all(2 * (q["near"][r] + q["far"][r]) == 40 for r in ("kitti", "ddad", "av2"))
+    assert sum(q["near"].values()) == 30 and sum(q["far"].values()) == 30
+    assert [2 * (q["near"][r] + q["far"][r]) for r in ("kitti", "ddad", "av2")] == [36, 40, 44]
 
 
 # ---------------------------------------------------------------------------- truth regions and sampling

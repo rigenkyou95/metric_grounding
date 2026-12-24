@@ -80,12 +80,11 @@ def frame_labels(src, fr, roi, M, B, sec, rule, points=False):
     plane, org = (pl["n"], pl["c"]), src.origin(fr)
     f = ml.prepare(X, heights_above_plane(X, *plane), in_roi(X, fr["K"], roi), org, sec)
     spec = ml.LidarSpec(float(M["lidar_density_per_deg2"][fr["rig"]]), ml.lowest_beam(f, float(M["el_min_percentile"])))
-    nb = [ml.prepare(Y, heights_above_plane(Y, *plane), in_roi(Y, fr["K"], roi), org, sec) for Y in src.neighbours(fr)]
+    nb = [(Y, heights_above_plane(Y, *plane)) for Y in src.neighbours(fr)]              # not cut by the image ROI
     lo = Sector(**{**M["sector"], "h_min_m": float(M["sensitivity_h_min_m"])})
     P = {}
     for tag, s in (("", sec), ("_h03", lo)):
-        nbp = [(g.theta[q], g.r[q]) for g in nb for q in [ml.band(g, s)]]
-        P[tag] = ml.bin_profile(f, s, rule, spec, nbp)
+        P[tag] = ml.bin_profile(f, s, rule, spec, [ml.neighbour_pool(Y, h, s, rule) for Y, h in nb])
     p = P[""]
     rs, st = ml.r_star(p), p["status"]
     uv = np.stack([fr["K"]["fx"] * X[:, 0], fr["K"]["fy"] * X[:, 1]], 1) / np.maximum(X[:, 2:3], 1e-6)

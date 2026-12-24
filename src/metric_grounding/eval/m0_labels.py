@@ -4,13 +4,16 @@ Input: LiDAR points in the camera frame of the current frame. No model output is
 
 Per angle bin the candidates are taken from near to far. A candidate is the set of obstacle-band points (height
 0.5-2.0 m, inside the image ROI) within ``window_m`` of the nearest remaining point; its distance is the median range.
-Every candidate is tested by
+A candidate is rejected only when F3 fails AND nothing touches the ground below it (``foot == 0``; rule revision after
+the first blind review, plan 2.2): the filter removes floating returns that no neighbour sweep confirms, and nothing
+else. Persistent rain or spray stays in. F1 and F2 are still recorded per bin, as diagnostics only:
 - F1: at least max(n_floor, expected_fraction * N_exp) points, where N_exp is the number of returns a 0.3 m x 0.5 m
   target would give at that sensor range; points of the neighbour bins within 0.15 m lateral distance count too;
-- F2: rejected when nothing touches the ground below it (no return at 0.2-0.5 m) AND at least ``pen_min`` of the beams
+- F2: fails when nothing touches the ground below it (no return at 0.2-0.5 m) AND at least ``pen_min`` of the beams
   through it end farther away; skipped where the sensor cannot see that height;
-- F3: rejected when none of the existing neighbour sweeps (0.04-0.16 s away, in the current camera frame) has at least
-  ``f3_n`` obstacle-band points within 3 m and 3 degrees; not applicable without a neighbour sweep.
+- F3: fails when none of the existing neighbour sweeps (0.04-0.16 s away, in the current camera frame) has at least
+  ``f3_n`` points of :func:`neighbour_pool` within 3 m and 3 degrees; not applicable without a neighbour sweep.
+  The pool is not cut by the image ROI and reaches beyond the sector, so that an object at its edge keeps its match.
 The label of the bin is that of the FIRST candidate: clean -> obstacle at r*, rejected -> "suspect" (not scored).
 """
 
@@ -49,7 +52,9 @@ class Rule:
     pen_margin_m: float = 1.0
     f3_dr_m: float = 3.0
     f3_dtheta_deg: float = 3.0
-    f3_n: int = 3
+    f3_n: int = 1
+    f3_dh_m: float = 0.15            # height margin of the neighbour pool
+    f3_r_floor_m: float = 1.0        # nearest range of the neighbour pool
 
 
 @dataclass
@@ -89,6 +94,16 @@ def band(f: Frame, sec: Sector) -> np.ndarray:
             & (f.r <= sec.r_max_m))
 
 
+def neighbour_pool(X: np.ndarray, h: np.ndarray, sec: Sector, rule: Rule) -> Tuple[np.ndarray, np.ndarray]:
+    """(theta, r) of the points of a neighbour sweep that may confirm a candidate (F3): the obstacle band of the sector
+    widened by the match window in angle and range and by ``f3_dh_m`` in height, without the image ROI."""
+    theta, r = polar(X)
+    m = ((np.abs(theta) <= sec.half_deg + rule.f3_dtheta_deg)
+         & (r >= max(rule.f3_r_floor_m, sec.r_min_m - rule.f3_dr_m)) & (r <= sec.r_max_m + rule.f3_dr_m)
+         & (h >= sec.h_min_m - rule.f3_dh_m) & (h <= sec.h_max_m + rule.f3_dh_m))
+    return theta[m], r[m]
+
+
 def expected_returns(range_m: float, spec: LidarSpec, rule: Rule) -> float:
     a = math.degrees(rule.target_w_m / range_m) * math.degrees(rule.target_h_m / range_m)
     return spec.density_per_deg2 * a
@@ -123,8 +138,8 @@ def foot_visible(f: Frame, mem: np.ndarray, rule: Rule, spec: LidarSpec) -> bool
 
 def bin_profile(f: Frame, sec: Sector, rule: Rule, spec: LidarSpec,
                 neighbours: Sequence[Tuple[np.ndarray, np.ndarray]]) -> Dict[str, np.ndarray]:
-    """Per-bin label arrays. ``neighbours``: (theta, r) of the obstacle-band points of each existing neighbour sweep
-    in the current camera frame. ``r_first`` / ``status`` describe the first candidate, ``r_next`` is the first clean
+    """Per-bin label arrays. ``neighbours``: :func:`neighbour_pool` of each existing neighbour sweep in the current
+    camera frame. ``r_first`` / ``status`` describe the first candidate, ``r_next`` is the first clean
     one, ``member`` marks the points of the first clean candidate used as r*, ``rejected`` those of all rejected
     candidates in front of the first clean one."""
     B, ob = sec.n_bins, band(f, sec)
@@ -154,7 +169,7 @@ def bin_profile(f: Frame, sec: Sector, rule: Rule, spec: LidarSpec,
             f2 = (not (foot == 0 and pen >= rule.pen_min)) if foot_visible(f, mem, rule, spec) else None
             f3 = (any(int(((np.abs(t - tc) <= rule.f3_dtheta_deg) & (np.abs(r - r0) <= rule.f3_dr_m)).sum())
                       >= rule.f3_n for t, r in neighbours) if len(neighbours) else None)
-            ok = f1 and f2 is not False and f3 is not False
+            ok = not (f3 is False and foot == 0)                     # f1 and f2 are diagnostics
             rm = float(np.median(f.r[w]))
             if first:
                 first = False
