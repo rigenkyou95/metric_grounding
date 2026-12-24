@@ -905,3 +905,66 @@ asks where a monocular system may declare space free, with a stated risk (sub-qu
 must declare undecidable, separating what is geometrically hidden from what the model does not know (sub-question 2,
 operational boundaries). It does not aim at lower depth error by itself. Not off the main line. Whether a method gap
 exists is open until the literature notes and M0 are reviewed.
+
+## 2026-12-25: D-A37 M0 closed: mechanical stop, no rescue (status: accepted, user 2026-12-25)
+
+Basis: `docs/m/m0_plan.md` v2, `docs/m/m0_preregistration.md` (frozen at aeb075d), `docs/m/m0_results.md` (06d541e),
+evaluation run `outputs/20261224-234535_m0_eval`. All data are development data (KITTI 35, DDAD 75, AV2 train 100
+scenes in the pool). Triples below are KITTI / DDAD / AV2; row (ii) is the zero-parameter road-scale baseline.
+
+- D-A37.1 (closed): M0, the CPU-only ceiling pre-check of candidate A (D-A36.4), is closed with the pre-registered
+  verdict **stop**. As D-A36.4 and D-A27.5 fixed in advance, candidate A in the form tested here stops too: no second
+  probe, no other rejection rule or budget, no new threshold. The user checked the seven run directories,
+  `decision.json` and the results document (2026-12-24).
+- D-A37.2 (M0-a, labels):
+  - The first blind review of 120 clusters FAILED: 49 of 60 rejected clusters were real obstacles (81.7 %, limit
+    20 %); 1 of 60 kept ones was false. The one rule change allowed by the plan was used: reject a cluster only if F3
+    finds no return in the neighbouring sweeps and nothing lies at its foot; F1 and F2 became diagnostics.
+  - The second review PASSED: 0 of 60 rejected were real, 2 of 60 kept were false (3.3 %, limit 5 %).
+  - Limits of the rule: it removes only temporally isolated floating returns (0.02 / 0.03 / 0.10 % of the bins). It
+    does not stop persistent rain or spray, and it does nothing in the 36 DDAD scenes at 1 Hz. The rejected clusters
+    are 1-3 isolated points, so the second review was hardly blind for them. The 4 suspicious scenes stayed in the
+    primary analysis; without them the verdict is the same.
+- D-A37.3 (M0-b, verdict): one serial run on the clean commit aeb075d, no re-run, no change.
+
+  | Gate | Threshold | KITTI | DDAD | AV2 | Result |
+  |---|---|---|---|---|---|
+  | V1, V2 | pool >= 30; 630 frames bitwise equal | 35; 105 | 75; 225 | 100; 300 | pass |
+  | G1 oracle gain in U_area | >= 0.10 in 2 rigs, third >= 0.03 | 0.169 | 0.141 | 0.189 | pass |
+  | G2 radial + missed share | >= 50 % in 2 rigs | 86.4 % | 68.6 % | 69.6 % | pass |
+  | G3 error of the geometry rule | >= 10 % in 2 rigs | 8.9 % | 8.5 % | 9.3 % | **fail** |
+  | G3 reduction by probe T | >= 20 % in 2 rigs | -12.1 % | -46.8 % | -12.5 % | **fail** |
+  | G4 gain of probe T in U_area | >= 0.03, 95 % lower limit > 0, in 2 rigs | -0.016 | -0.040 | -0.014 | **fail** |
+  | G4 95 % interval | lambda re-calibrated per resample | [-0.033, -0.003] | [-0.053, -0.023] | [-0.022, -0.001] | |
+
+  G5 was not reached: no rig passed G4 (`decision.json` stores it as false).
+- D-A37.4 (verified facts carried forward):
+  - **Room exists, but this probe does not find it.** With true labels, rejecting 10 % of the bins gains 0.14-0.19 of
+    U_area. On an unseen rig, probe T is worse than no rejection on all three rigs. Its lambda falls only from
+    0.313 / 0.230 / 0.272 to 0.278 / 0.201 / 0.218 (oracle: 0.126 / 0.083 / 0.073), which does not pay for the
+    rejected area. G1 measures perfect identification, not what can be learned.
+  - **Tokens add a little to geometry, not enough.** T is above G by 0.021 / 0.008 / 0.024, and both are below (ii).
+  - **Rejecting single bins breaks paths.** The share of obstacle-free paths declared clear to 20 m (`clear_20m`) falls
+    from 0.812 / 0.852 / 0.827 for (ii) to 0.195 / 0.227 / 0.199 for T, and to 0.324 / 0.306 / 0.179 even for the
+    oracle. U_area does not show this. Descriptive, not a gate.
+  - **The two kinds of unknown are not a separate problem here.** Where the predicted range is accurate (within 10 %,
+    or no obstacle on both sides), pure geometry already has a balanced error of only 1.3 / 1.8 / 1.2 %, and probe T
+    raises it to 4.9 / 7.5 / 5.7 %. The error sits in the inaccurate bins (22.2 / 23.7 / 24.3 %), where T lowers it by
+    15.2 % and 19.0 % on KITTI and AV2 and not on DDAD. In part this follows from the definition of "occluded" as
+    everything beyond r* + 1 m (plan 5.4).
+  - **What the violations are.** Radial depth error and misses: 48.1 + 38.3 / 37.9 + 30.7 / 19.4 + 50.1 % (by L_seg
+    weight); the road plane: 9.2 / 26.7 / 28.7 %; occlusion about 0.2 % or less.
+  - **Calibration cost.** k = 20 CRC costs row (ii) 0.171 / 0.172 / 0.167 of U_area. With lambda from the two other
+    rigs (k = 0) its loss is 0.129 / 0.076 / 0.099: above the 0.10 target on KITTI.
+- D-A37.5 (scope): the result covers cached features of one frozen backbone, logistic-regression probes and a fixed
+  10 % rejection of single bins. It does not show that a stronger model cannot learn the signal, and this is not a
+  reason to continue. The interval leaves out two sources of variation: rejected bins are not re-selected and probes
+  are not re-trained.
+- D-A37.6 (state): no plan, code, GPU run or download for a new direction starts before a separate decision of the
+  user. AV2 val / test and nuScenes stay untouched. The constraints of D-A36.2 stay in force. The target stays a
+  CVPR-level method paper (D-A27.5).
+
+Research-statement check (D-A19a): serves the core question. M0 asked where a monocular system may declare space free at
+a stated risk (sub-questions 1 and 3) and whether it can tell hidden space from what the model does not know
+(sub-question 2). The answer for this form is negative: the errors that matter are depth errors in visible regions, and
+the tested signals do not identify them on an unseen rig well enough to pay for the rejection. Not off the main line.
