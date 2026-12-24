@@ -1,0 +1,60 @@
+# M0: ceiling check of 2D polar certifiable free space (plan docs/m/m0_plan.md v2, approved 2026-12-24, D-A36.4).
+# Development data only: KITTI 35 drives, DDAD 75 development scenes, AV2 100 train logs. CPU only.
+# STATUS: draft, label side only. The file is frozen (SHA256 in the pre-registration) after the blind review of the
+# labels and before any 2D residual is computed; the residual-side keys are added before that freeze.
+
+name: m0_v1
+plan: docs/m/m0_plan.md
+dev_log: docs/m/m0_dev_log.md
+decision: D-A36.4
+seed: 20261224
+base_config: configs/experiments/alpha0_v1.yaml       # frame lists, input sizes (ROI) and the LiDAR road plane
+
+frames:
+  max_per_scene: 100                                  # evenly spaced (plan 1); KITTI 3,363, DDAD 6,350, AV2 10,000
+
+sector: {half_deg: 22.0, bin_deg: 1.0, r_min_m: 3.0, r_max_m: 40.0, window_m: 1.0, h_min_m: 0.5, h_max_m: 2.0}
+sensitivity_h_min_m: 0.3
+
+ddad_origin_cam_m: [0.0, -0.4, 0.0]                   # approximate viewpoint: the DDAD cloud frame lies on the road
+lidar_density_per_deg2: {kitti: 17.5, ddad: 36.7, av2: 14.1}   # medians of run_m0_labels.py --measure (LiDAR only)
+el_min_percentile: 0.5                                # lowest beam angle of each sweep, |azimuth| <= 20 deg
+
+filter:                                               # plan 2.2
+  n_floor: 3
+  expected_fraction: 0.1
+  target_w_m: 0.3
+  target_h_m: 0.5
+  foot_lo_m: 0.2
+  foot_hi_m: 0.5
+  foot_side_m: 0.2
+  foot_front_m: 0.5
+  foot_back_m: 1.5
+  pen_min: 0.25
+  pen_margin_m: 1.0
+  f3_dr_m: 3.0
+  f3_dtheta_deg: 3.0
+  f3_n: 3
+neighbour_dt_s: [0.04, 0.16]                         # 10 Hz DDAD scenes jitter: 0.049999-0.150012 s measured
+
+pool:                                                 # plan 2.4
+  min_scoreable_bin_share: 0.5
+  min_obstacle_frames: 10
+  min_scoreable_frames: 20
+  min_scenes: 30
+
+path:                                                 # plan 3.3
+  horizon_s: 2.0
+  min_span_s: 0.95                                    # DDAD 1 Hz scenes have one or two future poses
+  min_disp_m: 2.0
+  truth_half_m: 0.8
+  min_points: 3
+  fan_kappa: [0.0, 0.01, -0.01, 0.02, -0.02, 0.04, -0.04]
+
+blind_review:                                         # plan 2.5
+  split_m: 10.0                                       # near: r < split_m, far: r >= split_m
+  per_kind:                                           # sheets of EACH kind (rejected and kept); 40 per rig, 120 in all
+    near: {kitti: 14, ddad: 13, av2: 13}
+    far: {kitti: 6, ddad: 7, av2: 7}
+  exclude_keys:                                       # frames already seen with their key in the rendering check
+    - outputs/20261224-130424_m0_blind_review_smoke/key_sealed.csv
