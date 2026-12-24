@@ -125,3 +125,27 @@ only the 907 frames holding such a bin were recomputed. Cells: clusters / scenes
   r >= 10 m 30 + 30 (6 / 12 / 12); frames seen before are excluded. Roadside vegetation and grass banks count as true
   obstacles (marked in the note); airborne noise, rain or spray, and drivable road points raised by a plane error count
   as false. `f3_n` stays 1.
+
+## Second label run and blind review (2026-12-24, clean at d415e3c)
+
+| Rig | Run (`outputs/`) | Frames | Bins clean / suspect / none (%) | rejected r < 10 m / >= 10 m |
+|---|---|---|---|---|
+| KITTI | `20261224-161839_m0_labels_kitti` | 3,363 (1 without scan) | 70.39 / 0.02 / 29.59 | 17 / 8 |
+| DDAD | `20261224-162957_m0_labels_ddad` | 6,350 | 61.09 / 0.03 / 38.88 | 16 / 55 |
+| AV2 | `20261224-165408_m0_labels_av2` | 10,000 | 65.82 / 0.10 / 34.08 | 161 / 301 |
+
+Blind review `20261224-170642_m0_blind_review`: 120 clusters judged by Claude; verdicts locked (SHA256
+`af5cfe82...f3be7`) before the key was opened. **Confirmed by the user** (2026-12-24: 22 spot-check sheets and four more far
+rejected ones, 053, 093, 096, 117). The table holds the final counts: 094, first judged borderline, was ruled false.
+
+| | true | false | borderline | limit | result |
+|---|---|---|---|---|---|
+| rejected (60) | 0 | 60 | 0 | true <= 20 % | **pass** |
+| kept (60) | 58 | 2 | 0 | false <= 5 % | **pass** (3.3 %) |
+
+- Kept but false: 109, spray behind a vehicle at 6.6 m in DDAD 000034 (1 Hz, no filter there): the declared limit.
+- Kept but false (user ruling): 094 (KITTI), one point 0.3 m beside a retroreflective sign: halo of the sign.
+- Limits of this review: rejected clusters are 1-3 isolated points, so the sheets reveal the kind almost always; the
+  review is hardly blind for them. The kept group is spread over scenes, so it does not estimate the share of rain in
+  the suspicious scenes.
+- `front_share` is NaN for 103 clean bins (KITTI 4, DDAD 23, AV2 76); to be handled in step 3.
