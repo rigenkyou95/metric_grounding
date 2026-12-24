@@ -186,3 +186,12 @@ Revision after the user's review of the step 3 diff (2026-12-24, before the free
 - L_fan: violation rate per arc first, then the mean over the arcs that meet an obstacle in the scene; strongly curved
   arcs hit the roadside in many frames and would dilute the straight ones.
 - Approved unchanged: the three fixes, leak protection, GT guard, V2 on 630 frames, no KITTI +-38 deg row.
+
+## Step 4: the pre-registered run (2026-12-24, commit aeb075d, clean tree)
+
+One serial run of the seven entry points, no re-run and no change. V2: 630 of 630 frames bitwise equal. Decision:
+**stop** (G1 and G2 pass, G3 and G4 fail, no rig reaches G5). Results: `docs/m/m0_results.md`.
+
+- profiles: `20261224-233543_m0_profiles_kitti`, `20261224-233611_m0_profiles_ddad`, `20261224-233802_m0_profiles_av2`
+- probes: `20261224-234118_m0_probe_kitti`, `20261224-234250_m0_probe_ddad`, `20261224-234412_m0_probe_av2`
+- evaluation: `20261224-234535_m0_eval`
