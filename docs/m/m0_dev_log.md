@@ -149,3 +149,40 @@ rejected ones, 053, 093, 096, 117). The table holds the final counts: 094, first
   review is hardly blind for them. The kept group is spread over scenes, so it does not estimate the share of rain in
   the suspicious scenes.
 - `front_share` is NaN for 103 clean bins (KITTI 4, DDAD 23, AV2 76); to be handled in step 3.
+
+## Step 3: residual-side code and freeze (2026-12-24, synthetic data only)
+
+**No 2D residual was computed on a real frame.** The code ran on synthetic scenes and random arrays. On the real inputs
+only paths, SHA256 values, frame lists and array shapes were checked: 35 / 75 / 100 scenes, 3,363 / 6,350 / 10,000
+frames, labels = cache = features frame by frame.
+
+The three fixes recorded above:
+
+- `PixelSupport.needed` uses the width min(target_w_m, r rad(bin_deg)). Test: an obstacle 0.75 m high at 4 m (0.25 m of
+  it inside the height band) is found in every full bin at fx = 320, 450 and 600.
+- `m0_probe.fit_transform` accumulates the weighted covariance block by block. Test: equal to the direct formula, and the
+  memory peak stays below one float64 copy of the tokens.
+- `front_share` = NaN counts as not occluded (class 1 of the decomposition) and is counted in `decision.json`, the
+  manifest and the log. Re-counted from the label runs: 103 clean bins in all.
+
+New files: entry points `run_m0_profiles.py`, `run_m0_probe.py`, `run_m0_eval.py`; `verify/m0_method.py` (method side, no
+import of `metric_grounding.eval`), `eval/m0_fit.py`, `eval/m0_rows.py`, `utils/pinned_runs.py`; tests
+`test_m0_residual.py`, `m0_guard_worker.py`. The choices where the plan was silent are in `m0_preregistration.md`,
+Section 3.
+
+What the synthetic end-to-end test shows: with one of two boxes 35 % too far in the FM and only a token channel marking
+it, row (ii) needs lambda = log 1.35, probe T recovers the oracle's free area and probe G does not; the decomposition
+puts all violations into class 3. This checks the code, not the hypothesis.
+
+Timing on random arrays of real size (one process): profile 54 ms per frame; transform fit 20 s for 60,000 bins x 4,608
+token values; path checks 25 ms per scene and row.
+
+Revision after the user's review of the step 3 diff (2026-12-24, before the freeze; synthetic data only):
+
+- Bootstrap of every U_area gain (G4, main table, sensitivity rows): paired over scenes, both rows re-calibrated inside
+  every resample. Loss and U_area curves are cached per scene on a lambda grid of step 0.002 plus the exact pool lambdas.
+  The fixed-lambda interval is kept as a reference column. Reason (user): the gain of probe T comes mostly from
+  lambda_T < lambda_road, so a fixed lambda makes the lower limit optimistic.
+- L_fan: violation rate per arc first, then the mean over the arcs that meet an obstacle in the scene; strongly curved
+  arcs hit the roadside in many frames and would dilute the straight ones.
+- Approved unchanged: the three fixes, leak protection, GT guard, V2 on 630 frames, no KITTI +-38 deg row.

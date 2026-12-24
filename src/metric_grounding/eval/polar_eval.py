@@ -73,19 +73,21 @@ class SceneBins:
         return float(w[m > lam].sum())
 
 
-def _mean_loss_steps(scenes: Sequence[SceneBins]):
-    """Candidate lambdas (0 and every positive margin) and the mean scene loss at each of them."""
+def _mean_loss_steps(scenes: Sequence[SceneBins], share: Optional[Sequence[float]] = None):
+    """Candidate lambdas (0 and every positive margin) and the mean scene loss at each of them. ``share``: weight of
+    each scene, summing to 1 (default: equal)."""
     S = [sc.steps() for sc in scenes]
-    m, w = np.concatenate([a for a, _ in S]), np.concatenate([b for _, b in S]) / len(S)
+    share = np.full(len(S), 1.0 / len(S)) if share is None else np.asarray(share, dtype=np.float64)
+    m, w = np.concatenate([a for a, _ in S]), np.concatenate([b * k for (_, b), k in zip(S, share)])
     lams = np.unique(np.concatenate([[0.0], m[m > 0]]))
     o = np.argsort(m, kind="stable")
     tail = np.concatenate([np.cumsum(w[o][::-1])[::-1], [0.0]])                 # tail[i] = weight of margins i..
     return lams, tail[np.searchsorted(m[o], lams, side="right")]
 
 
-def pool_lambda(scenes: Sequence[SceneBins], alpha: float) -> float:
+def pool_lambda(scenes: Sequence[SceneBins], alpha: float, share: Optional[Sequence[float]] = None) -> float:
     """Limit reading: smallest lambda >= 0 with mean loss <= alpha, no finite-sample correction."""
-    lams, loss = _mean_loss_steps(scenes)
+    lams, loss = _mean_loss_steps(scenes, share)
     return float(lams[int(np.argmax(loss <= alpha + _TOL))])
 
 
@@ -105,28 +107,57 @@ def ring(r0, r1, sec: Sector) -> np.ndarray:
     return 0.5 * math.radians(sec.bin_deg) * np.maximum(0.0, np.maximum(r1, r0) ** 2 - r0 ** 2)
 
 
-def frame_areas(r_safe: np.ndarray, r_star: np.ndarray, status: np.ndarray, r_obs: np.ndarray,
-                sec: Sector) -> Dict[str, float]:
-    """Areas of one frame (plan 3.3, 3.4): free truth, free declared, wrong occupied / occluded declared, and the
-    number of scored bins. Bins without truth are left out of every term."""
+def free_end(r_star: np.ndarray, status: np.ndarray, r_obs: np.ndarray, sec: Sector) -> np.ndarray:
+    """Far end of the true "visible free" interval of every bin (plan 3.2); r_min for bins without truth."""
     st = np.asarray(status)
-    c, e = st == CLEAN, (st == NONE) & np.isfinite(r_obs)
-    free_end = np.where(c, r_star, np.where(e, np.clip(r_obs, sec.r_min_m, sec.r_max_m), sec.r_min_m))
+    with np.errstate(invalid="ignore"):
+        e = np.where((st == NONE) & np.isfinite(r_obs), np.clip(r_obs, sec.r_min_m, sec.r_max_m), sec.r_min_m)
+    return np.where(st == CLEAN, r_star, e)
+
+
+def scored_bins(status: np.ndarray, r_obs: np.ndarray) -> np.ndarray:
+    """Bins with truth: a clean obstacle, or no obstacle and at least one return."""
+    st = np.asarray(status)
+    return (st == CLEAN) | ((st == NONE) & np.isfinite(r_obs))
+
+
+def frame_areas(r_safe: np.ndarray, r_star: np.ndarray, status: np.ndarray, r_obs: np.ndarray,
+                sec: Sector) -> Dict[str, np.ndarray]:
+    """Areas per frame (plan 3.3, 3.4) of arrays (..., B): free truth, free declared, wrong occupied / occluded
+    declared, and the number of scored bins. Bins without truth are left out of every term."""
+    c, end = np.asarray(status) == CLEAN, free_end(r_star, status, r_obs, sec)
     lo, s = sec.r_min_m, np.clip(r_safe, sec.r_min_m, sec.r_max_m)
-    occ_end = np.minimum(np.where(c, r_star, 0.0) + sec.window_m, sec.r_max_m)
-    return {"free_truth": float(ring(lo, free_end, sec).sum()),
-            "free_declared": float(ring(lo, np.minimum(s, free_end), sec).sum()),
-            "wrong_occupied": float(ring(r_star[c], np.minimum(s[c], occ_end[c]), sec).sum()),
-            "wrong_occluded": float(ring(occ_end[c], s[c], sec).sum()), "bins": int((c | e).sum())}
+    occ_end = np.minimum(end + sec.window_m, sec.r_max_m)
+    return {"free_truth": ring(lo, end, sec).sum(-1), "free_declared": ring(lo, np.minimum(s, end), sec).sum(-1),
+            "wrong_occupied": np.where(c, ring(end, np.minimum(s, occ_end), sec), 0.0).sum(-1),
+            "wrong_occluded": np.where(c, ring(occ_end, s, sec), 0.0).sum(-1),
+            "bins": scored_bins(status, r_obs).sum(-1)}
 
 
-def u_area(a: Dict[str, float]) -> float:
-    return a["free_declared"] / a["free_truth"] if a["free_truth"] > 0 else float("nan")
+def u_area(a: Dict[str, np.ndarray]) -> np.ndarray:
+    """Usable share of the true free area; NaN where there is none."""
+    t = np.asarray(a["free_truth"], dtype=np.float64)
+    return np.divide(a["free_declared"], t, out=np.full(t.shape, np.nan), where=t > 0)
 
 
-def l_area(a: Dict[str, float]) -> float:
-    d = a["free_declared"] + a["wrong_occupied"] + a["wrong_occluded"]
-    return (a["wrong_occupied"] + a["wrong_occluded"]) / d if d > 0 else 0.0
+def l_area(a: Dict[str, np.ndarray]) -> np.ndarray:
+    w = np.asarray(a["wrong_occupied"] + a["wrong_occluded"], dtype=np.float64)
+    d = a["free_declared"] + w
+    return np.divide(w, d, out=np.zeros(w.shape), where=d > 0)
+
+
+def radial_cells(r_safe: np.ndarray, r_star: np.ndarray, status: np.ndarray, r_obs: np.ndarray, sec: Sector,
+                 cell_m: float = 0.5) -> Dict[str, np.ndarray]:
+    """Cells of the second probe target (plan 5.4) of arrays (F, B): radial cells of ``cell_m`` that start at or behind
+    r_safe and lie completely in the true "visible free" or "occluded" part. The occupied metre, unobserved ranges,
+    cells cut by a border and bins without truth are left out. Returns frame, bin, centre range, occluded."""
+    lo = sec.r_min_m + cell_m * np.arange(int(round((sec.r_max_m - sec.r_min_m) / cell_m)))
+    hi, end = lo + cell_m, free_end(r_star, status, r_obs, sec)[..., None]
+    c = (np.asarray(status) == CLEAN)[..., None]
+    occ = c & (lo >= end + sec.window_m - 1e-9)
+    keep = (lo >= np.asarray(r_safe)[..., None] - 1e-9) & (occ | (hi <= end + 1e-9))
+    f, b, j = np.nonzero(keep)
+    return {"frame": f, "bin": b, "r": lo[j] + cell_m / 2.0, "occluded": occ[f, b, j]}
 
 
 # ------------------------------------------------------------------------------------------- rejection, occ2d
@@ -164,6 +195,14 @@ def first_hit_targets(r_star: np.ndarray, status: np.ndarray, r_obs: np.ndarray,
         return (st == CLEAN) & inside, (st == CLEAN) | ((st == NONE) & (e[1:] <= ro))
 
 
+def front_flags(front: np.ndarray, min_share: float = 0.05) -> Dict[str, np.ndarray]:
+    """Class 1 test of the error decomposition (plan 5.2): ``front`` = share of clearly nearer LiDAR returns in the image
+    box of the r* cluster. NaN (no return at all in that box) gives no evidence of an occluder and counts as NOT
+    occluded; ``undefined`` marks those bins so that they are reported."""
+    f = np.asarray(front, dtype=np.float64)
+    return {"front": np.where(np.isnan(f), 0.0, f) >= min_share, "undefined": np.isnan(f)}
+
+
 def violation_class(front: bool, fixed_by_plane: bool, log_ratio: float, seen: bool) -> str:
     """Ordered error class of a violating bin (plan 5.2). ``log_ratio`` = median log(FM range / LiDAR range) at the
     pixels of the r* cluster after scaling."""
@@ -178,8 +217,62 @@ def violation_class(front: bool, fixed_by_plane: bool, log_ratio: float, seen: b
     return "support"
 
 
+# ------------------------------------------------------------------------------------------- bootstrap
+
+def lambda_grid(sec: Sector, step: float, exact: Sequence[float] = ()) -> np.ndarray:
+    """0, step, 2 step, ... up to the first value >= log(r_max / r_min) (nothing violates there), plus ``exact``."""
+    n = int(math.ceil(math.log(sec.r_max_m / sec.r_min_m) / step)) + 1
+    return np.unique(np.concatenate([np.arange(n) * step, np.asarray(exact, dtype=np.float64)]))
+
+
+def _until(i: np.ndarray, w: np.ndarray, n: int) -> np.ndarray:
+    """Sum of the weights w of the items with g < i, for g = 0..n-1."""
+    return np.cumsum(np.bincount(i, w, n + 1)[::-1])[::-1][1:]
+
+
+def loss_curve(bins: SceneBins, grid: np.ndarray) -> np.ndarray:
+    """``bins.loss`` at every grid value."""
+    m, w = bins.steps()
+    return _until(np.searchsorted(grid, m, side="left"), w, len(grid))
+
+
+def usable_curve(r_dil: np.ndarray, reject: Optional[np.ndarray], r_star: np.ndarray, status: np.ndarray,
+                 r_obs: np.ndarray, sec: Sector, grid: np.ndarray) -> np.ndarray:
+    """Scene mean of U_area at every grid value, arrays (F, B). A bin declares its whole free truth up to ``end`` while
+    r_dil exp(-lambda) >= end, then (r_dil^2 exp(-2 lambda) - r_min^2), and nothing once r_min is reached; each part is
+    a sum over bins between two grid positions."""
+    lo2, end = sec.r_min_m ** 2, free_end(r_star, status, r_obs, sec)
+    free = np.maximum(end ** 2 - lo2, 0.0)
+    total = free.sum(1)
+    k = (free > 0) & (True if reject is None else ~reject)
+    v = np.broadcast_to((1.0 / np.where(total > 0, total, np.inf) / (total > 0).sum())[:, None], k.shape)[k]
+    s = np.minimum(sec.r_max_m, r_dil[k])
+    a = np.searchsorted(grid, np.log(s / end[k]), side="left")
+    b = np.searchsorted(grid, np.log(s / sec.r_min_m), side="left")
+    part = lambda w: _until(b, w, len(grid)) - _until(a, w, len(grid))                                 # noqa: E731
+    return _until(a, v * free[k], len(grid)) + np.exp(-2.0 * grid) * part(v * s ** 2) - lo2 * part(v)
+
+
+def scene_resamples(n_scenes: int, n: int, seed: int) -> np.ndarray:
+    """(n, S) counts of every scene in n resamples with replacement (same draws as :func:`cluster_bootstrap`)."""
+    i = np.random.default_rng(seed).integers(0, n_scenes, (n, n_scenes))
+    return np.stack([(i == s).sum(1) for s in range(n_scenes)], 1).astype(np.float64)
+
+
+def recalibrated(counts: np.ndarray, loss: np.ndarray, usable: np.ndarray, grid: np.ndarray, alpha: float,
+                 block: int = 1000):
+    """Per resample the limit lambda of that resample (smallest grid value with mean loss <= alpha) and the mean U_area
+    at it. ``loss`` / ``usable`` = curves (S, G). Resampling ``counts`` shared by two rows keeps them paired."""
+    lam, u = np.empty(len(counts)), np.empty(len(counts))
+    for i in range(0, len(counts), block):
+        c = counts[i:i + block] / counts.shape[1]
+        g = np.argmax(c @ loss <= alpha + _TOL, axis=1)
+        lam[i:i + block], u[i:i + block] = grid[g], np.einsum("ns,sn->n", c, usable[:, g])
+    return lam, u
+
+
 def cluster_bootstrap(x: np.ndarray, n: int = 10_000, seed: int = 0) -> List[float]:
-    """[mean, 2.5 %, 97.5 %] of per-scene values, scenes resampled with replacement."""
+    """[mean, 2.5 %, 97.5 %] of fixed per-scene values, scenes resampled with replacement (no re-calibration)."""
     x = np.asarray(x, dtype=np.float64)
     b = x[np.random.default_rng(seed).integers(0, len(x), (n, len(x)))].mean(axis=1)
     return [float(x.mean()), float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))]

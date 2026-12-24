@@ -68,10 +68,28 @@ def test_profile_support_floor_and_rows():
     def pts(n, r, rows):
         return np.tile([0.05, 0.6, r], (n, 1)), np.array(rows), np.full(n, 1.0)
     f = lambda X, rows, h: pp.profile_from_points(X, rows, h, 320.0, 320.0, SEC, SUP)[0][22]
-    assert SUP.needed(10.0, 320, 320) == pytest.approx(15.36) and SUP.needed(40.0, 320, 320) == 4
+    assert SUP.needed(20.0, 640, 640, 1.0) == pytest.approx(15.36) and SUP.needed(40.0, 320, 320, 1.0) == 4
+    w = 10.0 * math.radians(1.0)                                               # 0.17 m: one bin is narrower than 0.3 m
+    assert SUP.needed(10.0, 320, 320, 1.0) == pytest.approx(0.1 * 320 * 320 * w * 0.5 / 100)
     assert f(*pts(4, 39.0, [1, 1, 2, 2])) == pytest.approx(39.0, abs=1e-3)
     assert f(*pts(4, 39.0, [1, 1, 1, 1])) == INF and f(*pts(3, 39.0, [1, 2, 3])) == INF
-    assert f(*pts(10, 10.0, range(10))) == INF and np.isfinite(f(*pts(16, 10.0, range(16))))
+    assert f(*pts(8, 10.0, range(8))) == INF and np.isfinite(f(*pts(9, 10.0, range(9))))
+
+
+@pytest.mark.parametrize("f", [320.0, 450.0, 600.0])
+def test_low_obstacle_at_4_m_is_supported_in_every_full_bin(f):
+    """A 0.75 m high obstacle at r = 4 m shows only 0.25 m inside the height band, in bins 0.07 m wide."""
+    r, half, H = 4.0, 0.4, 1.65
+    v, u = np.mgrid[0:700, 0:900]
+    x, y = (u - 449.5) / f, (v - 100.0) / f                                    # upright wall, constant range r
+    z = r / np.hypot(x, 1.0)
+    m = (np.abs(x * z) <= half) & (y * z <= H) & (y * z >= H - 0.75)
+    X, rows = np.stack([x * z, y * z, z], -1)[m], v[m]
+    hat, cnt, _ = pp.profile_from_points(X, rows, H - X[:, 1], f, f, SEC, SUP)
+    full = np.abs(SEC.centres_deg) + 0.5 <= math.degrees(math.asin(half / r))
+    assert full.sum() >= 10 and np.allclose(hat[full], r, atol=1e-6) and np.isinf(hat[np.abs(SEC.centres_deg) > 7]).all()
+    uncut = SUP.fraction * f * f * SUP.target_w_m * SUP.target_h_m / r ** 2    # the rule before the fix
+    assert (cnt[full] < 1.35 * uncut).all() and (cnt[full] > 3 * SUP.needed(r, f, f, 1.0)).all()
 
 
 @pytest.mark.parametrize("r,n", [(5.0, 5), (11.0, 3), (12.0, 1), (30.0, 1)])
@@ -187,6 +205,10 @@ def test_areas_match_closed_form_and_full_rejection_scores_zero():
     assert pe.l_area(a) == pytest.approx(96 / (96 + 482)) and pe.u_area(a) == pytest.approx(482 / 707)
     z = pe.frame_areas(np.full(44, 3.0), r, st, ro, SEC)
     assert pe.u_area(z) == 0 and pe.l_area(z) == 0
+    both = pe.frame_areas(np.stack([s, np.full(44, 3.0)]), np.stack([r, r]), np.stack([st, st]), np.stack([ro, ro]), SEC)
+    assert all(both[k].tolist() == [a[k], z[k]] for k in a)                    # frames are independent
+    none = pe.frame_areas(s, np.full(44, NAN), np.full(44, ml.SUSPECT), ro, SEC)
+    assert math.isnan(pe.u_area(none)) and pe.l_area(none) == 0 and none["bins"] == 0
 
 
 def test_reject_count_order_and_ties():
@@ -213,6 +235,39 @@ def test_first_hit_targets():
     y, use = pe.first_hit_targets(np.array([12.0, NAN, NAN, 40.0]), np.array([1, 0, 2, 1]), np.array([12.0, 16.0, 40.0, 40.0]), SEC)
     assert y[0].tolist() == [0, 0, 0, 0, 1, 0, 0, 0] and use[0].all() and y[3, 7]
     assert not y[1].any() and use[1].tolist() == [True] * 5 + [False] * 3 and not use[2].any()
+
+
+def test_front_share_nan_is_not_an_occluder_and_is_marked():
+    f = pe.front_flags(np.array([NAN, 0.0, 0.049, 0.05, 1.0]))
+    assert f["front"].tolist() == [False, False, False, True, True] and f["undefined"].tolist() == [True] + [False] * 4
+    assert pe.violation_class(bool(f["front"][0]), False, math.log(1.3), True) == "radial"
+
+
+def test_radial_cells_agree_with_the_truth_intervals():
+    r, st = star(b0=10.2, b3=39.5)
+    st[2] = ml.SUSPECT
+    ro = np.full(44, NAN)
+    ro[1], ro[2] = 20.3, 30.0
+    c = pe.radial_cells(np.full((1, 44), 8.1), r[None], st[None], ro[None], SEC)
+    assert (c["frame"] == 0).all() and set(c["bin"]) == {0, 1, 3}
+    for b in (0, 1, 3):
+        T = ml.truth_intervals(st[b], r[b], ro[b], SEC)
+        want = {}
+        for lo in np.arange(3, 40, 0.5):
+            for k in ("free", "occluded"):
+                if k in T and lo >= 8.1 and T[k][0] <= lo + 1e-9 and lo + 0.5 <= T[k][1] + 1e-9:
+                    want[lo + 0.25] = k == "occluded"
+        m = c["bin"] == b
+        assert dict(zip(c["r"][m], c["occluded"][m])) == want
+    assert not c["occluded"][c["bin"] == 3].any()                              # nothing behind 39.5 + 1 m
+
+
+def test_scene_share_weights_two_pools_equally():
+    A = [random_scene(np.random.default_rng(i), str(i)) for i in range(3)]
+    B = [random_scene(np.random.default_rng(i + 50), str(i)) for i in range(9)]
+    lam = pe.pool_lambda(A + B, 0.1, [0.5 / 3] * 3 + [0.5 / 9] * 9)
+    f = lambda x: 0.5 * np.mean([s.loss(x) for s in A]) + 0.5 * np.mean([s.loss(x) for s in B])
+    assert f(lam) <= 0.1 + 1e-9 < f(lam - 1e-6)
 
 
 def test_violation_class_order():
@@ -254,6 +309,34 @@ def test_probe_fit_ignores_the_selection_part_and_pca_is_orthonormal():
     a, b = run_probe((G, T, y, rig), probe_data(1))[0], run_probe((G, T2, y, rig), probe_data(1))[0]
     assert np.array_equal(a.basis, b.basis) and np.array_equal(a.std, b.std)
     assert np.allclose(a.basis.T @ a.basis, np.eye(8)) and (a.basis[np.abs(a.basis).argmax(0), np.arange(8)] > 0).all()
+
+
+def test_blockwise_pca_equals_the_direct_formula_and_holds_one_block_only():
+    import tracemalloc
+    rng = np.random.default_rng(5)
+    n, d = 6000, 60
+    T = (rng.normal(size=(n, d)) @ rng.normal(size=(d, d)) + 3).astype(np.float16)
+    G, w = rng.normal(size=(n, 3)), rng.uniform(0.1, 2, n)
+    a = mp.fit_transform(G, T, w, 8, block=10 ** 9)
+    tracemalloc.start()
+    b = mp.fit_transform(G, T, w, 8, block=500)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    X, q = T.astype(np.float64), w / w.sum()                                   # the direct formula
+    D = X - q @ X
+    val, vec = np.linalg.eigh((D * q[:, None]).T @ D)
+    vec = vec[:, ::-1][:, :8]
+    vec = vec * np.sign(vec[np.abs(vec).argmax(0), np.arange(8)])
+    for t in (a, b):
+        assert np.allclose(t.pca_mean, q @ X, atol=1e-10) and np.allclose(t.basis, vec, atol=1e-8)
+    assert np.allclose(a.mean, b.mean, atol=1e-9) and np.allclose(a.std, b.std, atol=1e-9)
+    assert np.allclose(a.apply(G, T), b.apply(G, T), atol=1e-6) and peak < X.nbytes      # no full float64 copy
+
+
+def test_one_class_training_part_gives_a_constant_model():
+    Z = np.random.default_rng(0).normal(size=(20, 3))
+    m = mp.fit_probe(Z, np.zeros(20), np.ones(20), Z, np.zeros(20), np.ones(20), (1.0,))
+    assert np.allclose(mp.predict(m, Z), 1e-6) and math.isnan(m["C"])
 
 
 def test_rig_weights_and_scene_split():

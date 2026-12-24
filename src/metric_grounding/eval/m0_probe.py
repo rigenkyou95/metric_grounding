@@ -1,5 +1,5 @@
 """Leave-one-rig-out linear probe of M0 (plan ``docs/m/m0_plan.md`` v2, Section 5.4). Trains on LiDAR-derived labels,
-so it lives on the evaluation side.
+so it lives on the evaluation side; applying a fitted probe is ``verify/m0_method`` (no ground truth, GT guard).
 
 ``fit_transform`` / ``fit_probe`` take TRAINING-rig arrays only; the held-out rig is touched by ``apply`` alone. The
 standardisation, the PCA and the coefficients come from the 85 % part of the training scenes, C from the 15 % part,
@@ -8,10 +8,11 @@ without a refit.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+from ..verify.m0_method import Transform, predict, token_columns, token_strips  # noqa: F401  (application side)
 
 
 def split_scenes(scenes: Sequence[str], fit_share: float, seed: int) -> Tuple[List[str], List[str]]:
@@ -22,52 +23,24 @@ def split_scenes(scenes: Sequence[str], fit_share: float, seed: int) -> Tuple[Li
     return sorted(names[i] for i in p[:k]), sorted(names[i] for i in p[k:])
 
 
-def token_columns(theta_edges_deg: np.ndarray, fx: float, cx: float, n_cols: int, patch: int = 14) -> np.ndarray:
-    """(bins, n_cols) weights: overlap of the image strip of each angle bin with every token column, rows summing to 1
-    (zero when the strip is outside the image). X / Z = (u - cx) / fx, so the strip does not depend on the row."""
-    u = cx + fx * np.tan(np.radians(np.asarray(theta_edges_deg, dtype=np.float64))) + 0.5       # pixel-edge units
-    lo, hi = np.arange(n_cols) * patch, (np.arange(n_cols) + 1) * patch
-    w = np.clip(np.minimum(u[1:, None], hi) - np.maximum(u[:-1, None], lo), 0.0, None)
-    s = w.sum(axis=1, keepdims=True)
-    return np.divide(w, s, out=np.zeros_like(w), where=s > 0)
-
-
-def token_strips(tokens: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    """(rows, cols, C) tokens -> (bins, 3 C): upper / middle / lower third of the rows, averaged, concatenated."""
-    t = np.asarray(tokens, dtype=np.float32)
-    return np.concatenate([weights.astype(np.float32) @ part.mean(axis=0) for part in np.array_split(t, 3, axis=0)], 1)
-
-
-@dataclass
-class Transform:
-    mean: np.ndarray
-    std: np.ndarray
-    n_geo: int
-    pca_mean: Optional[np.ndarray] = None
-    basis: Optional[np.ndarray] = None
-
-    def raw(self, G: np.ndarray, T: Optional[np.ndarray]) -> np.ndarray:
-        if self.basis is None:
-            return np.asarray(G, dtype=np.float64)
-        return np.concatenate([G, (np.asarray(T, dtype=np.float64) - self.pca_mean) @ self.basis], axis=1)
-
-    def apply(self, G: np.ndarray, T: Optional[np.ndarray] = None) -> np.ndarray:
-        return (self.raw(G, T) - self.mean) / self.std
-
-
-def fit_transform(G: np.ndarray, T: Optional[np.ndarray], w: np.ndarray, n_pca: int = 64) -> Transform:
+def fit_transform(G: np.ndarray, T: Optional[np.ndarray], w: np.ndarray, n_pca: int = 64,
+                  block: int = 8192) -> Transform:
     """Weighted standardisation of the geometry group, plus a weighted PCA of the tokens (exact eigendecomposition,
-    sign fixed so that the largest-magnitude entry of every axis is positive)."""
+    sign fixed so that the largest-magnitude entry of every axis is positive). The token mean and covariance are
+    accumulated over blocks of rows, so ``T`` may be a fp16 (memory-mapped) array and only one block is held in float64."""
     w = np.asarray(w, dtype=np.float64) / np.sum(w)
     tr = Transform(np.zeros(0), np.ones(0), G.shape[1])
     if T is not None:
-        T = np.asarray(T, dtype=np.float64)
-        tr.pca_mean = w @ T
-        D = T - tr.pca_mean
-        _, V = np.linalg.eigh((D * w[:, None]).T @ D)
+        parts = [slice(i, i + block) for i in range(0, len(T), block)]
+        tr.pca_mean = sum(w[s] @ np.asarray(T[s], dtype=np.float64) for s in parts)
+        cov = np.zeros((T.shape[1], T.shape[1]))
+        for s in parts:
+            D = (np.asarray(T[s], dtype=np.float64) - tr.pca_mean) * np.sqrt(w[s])[:, None]
+            cov += D.T @ D
+        _, V = np.linalg.eigh(cov)
         V = V[:, ::-1][:, :n_pca]
         tr.basis = V * np.sign(V[np.argmax(np.abs(V), axis=0), np.arange(V.shape[1])])
-    Z = tr.raw(G, T)
+    Z = tr.raw(G, T, block)
     tr.mean = w @ Z
     sd = np.sqrt(w @ (Z - tr.mean) ** 2)
     tr.std = np.where(sd > 1e-9, sd, 1.0)
@@ -83,9 +56,14 @@ def rig_weights(rig: np.ndarray, y: Optional[np.ndarray] = None) -> np.ndarray:
 
 
 def fit_probe(Z_fit, y_fit, w_fit, Z_sel, y_sel, w_sel, Cs: Sequence[float]) -> Dict[str, object]:
-    """Logistic regression for every C on the 85 % part; C by the weighted log-loss of the 15 % part (ties: smaller C)."""
+    """Logistic regression for every C on the 85 % part; C by the weighted log-loss of the 15 % part (ties: smaller C).
+    When the 85 % part holds one class only, the model is the constant 1e-6 or 1 - 1e-6 (C = NaN)."""
     from sklearn.linear_model import LogisticRegression
 
+    y_fit, y_sel = np.asarray(y_fit).astype(int), np.asarray(y_sel).astype(int)
+    if y_fit.min() == y_fit.max():
+        return {"loss": float("nan"), "C": float("nan"), "coef": np.zeros(Z_fit.shape[1]),
+                "intercept": float(np.log(1e6 - 1) * (1 if y_fit[0] else -1))}
     best = None
     for C in sorted(Cs):
         m = LogisticRegression(C=float(C), max_iter=2000, tol=1e-6).fit(Z_fit, y_fit, sample_weight=w_fit)
@@ -94,10 +72,6 @@ def fit_probe(Z_fit, y_fit, w_fit, Z_sel, y_sel, w_sel, Cs: Sequence[float]) -> 
         if best is None or loss < best["loss"]:
             best = {"loss": loss, "C": float(C), "coef": m.coef_[0].copy(), "intercept": float(m.intercept_[0])}
     return best
-
-
-def predict(model: Dict[str, object], Z: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-(np.asarray(Z) @ model["coef"] + model["intercept"])))
 
 
 def balanced_error(y: np.ndarray, pred: np.ndarray) -> float:

@@ -1,7 +1,7 @@
 # M0: ceiling check of 2D polar certifiable free space (plan docs/m/m0_plan.md v2, approved 2026-12-24, D-A36.4).
 # Development data only: KITTI 35 drives, DDAD 75 development scenes, AV2 100 train logs. CPU only.
-# STATUS: draft, label side only. The file is frozen (SHA256 in the pre-registration) after the blind review of the
-# labels and before any 2D residual is computed; the residual-side keys are added before that freeze.
+# STATUS: FROZEN by docs/m/m0_preregistration.md (SHA256 there), after the blind review of the labels and before any 2D
+# residual on a real frame. A change makes m0_v2.yaml. The keys in ``label_keys`` are unchanged since the label runs.
 
 name: m0_v1
 plan: docs/m/m0_plan.md
@@ -61,3 +61,113 @@ blind_review:                                         # plan 2.5; quotas of the 
   exclude_keys:                                       # frames already seen: rendering check and first review
     - outputs/20261224-130424_m0_blind_review_smoke/key_sealed.csv
     - outputs/20261224-141013_m0_blind_review/key_sealed.csv
+
+# ------------------------------------------------------------------------- residual side (M0-b), added before the freeze
+
+label_keys: [seed, base_config, frames, sector, sensitivity_h_min_m, ddad_origin_cam_m, lidar_density_per_deg2,
+             el_min_percentile, filter, neighbour_dt_s, pool, path, blind_review]
+
+method:                                               # plan 4; method side, GT guard
+  patch_px: 14
+  pixel_support:                                      # target width cut at the width of one bin: min(target_w_m, r rad(1 deg))
+    n_floor: 4
+    min_rows: 2
+    fraction: 0.1
+    target_w_m: 0.3
+    target_h_m: 0.5
+
+method_path: {method_half_m: 1.0, step_m: 0.1, clear_m: [20, 10]}      # plan 3.3, 3.4
+
+risk:                                                 # plan 5.1, 5.3, 6
+  alpha: 0.10
+  k: 20
+  splits: 200
+  split_seed: 20261208                                # as the pre-registered splits of alpha'-0
+  reject_frac: 0.10
+  bootstrap: 10000                                    # scenes; both rows re-calibrated inside every resample
+  bootstrap_lambda_step: 0.002                        # lambda grid of the resamples, plus the exact pool lambdas
+
+decomposition:                                        # plan 5.2
+  front_min: 0.05                                     # front_share = NaN counts as not occluded and is reported
+  range_edges_m: [3.0, 10.0, 20.0, 40.0]
+  segment_bins: [1, 3, 6, 45]                         # strata 1-2, 3-5, 6-44 bins
+
+probe:                                                # plan 5.4
+  fit_frames_per_scene: 20
+  fit_share: 0.85
+  pca_dim: 64
+  log_segments: 8
+  C: [0.0001, 0.001, 0.01, 0.1, 1.0]
+  cells_per_bin: 4                                    # seeded cap for fitting only; the evaluation uses every cell
+
+cells: {cell_m: 0.5, accurate_ratio: 1.1}             # plan 5.4, second target
+
+v2: {frames_per_scene: 3}                             # plan 6, V2: every scene, exact equality required
+
+suspicious_scenes: ["27fba275", "12071817", "000029", "000034"]        # name prefixes; plan 2.2, 6
+
+gates:                                                # plan 6; decided by the user
+  min_rigs: 2
+  min_scenes: 30
+  g1: {min_gain: 0.10, third_gain: 0.03}
+  g2: {min_share: 0.50}
+  g3: {min_geometry_error: 0.10, min_reduction: 0.20}
+  g4: {min_gain: 0.03, min_share: 0.30, third_gain: -0.01}
+  g5: {over_iic: 0.02, over_G: 0.01, max_path_rise: 0.02}
+
+inputs:                                               # runs this stage relies on; anything else is refused
+  labels:                                             # M0-a, clean at d415e3c; blind review passed (outputs/20261224-170642_m0_blind_review)
+    kitti:
+      run: outputs/20261224-161839_m0_labels_kitti
+      manifest_sha256: d41be45f2706d5ed74ac2f792bc6160594d5a23341afedd4085bae295716530a
+      csv_sha256: 34787a6091daefafa880223bf5b4a2d3f2dd14e8911347edd595fd631dcd96d2
+      profiles_digest: e10e2e925b1e3712559df94543906a99798b0dfb69e127586c9761361b59d24f
+    ddad:
+      run: outputs/20261224-162957_m0_labels_ddad
+      manifest_sha256: c6990b4e3da65912cabcfd737a61b3e621f38d9b531a289cdad0ce587ba9b55b
+      csv_sha256: ba1fc2b6a06beb905fbd96343629524c26a180bdd5cb680bfa1aa54f4b761829
+      profiles_digest: 3b9dbc9019b6f322578d2bef41c8594da9a818bf5816f538e27af6ceebcc9fa7
+    av2:
+      run: outputs/20261224-165408_m0_labels_av2
+      manifest_sha256: 680166f18bbe5e3db30fb9343516de0bd8645f8113d1d4604e8233798d409b8f
+      csv_sha256: dee94624917cd184d05be5ded5c4989a729abbe4592be2a53c94ae0f56ebac85
+      profiles_digest: d107850721d527e9c8f94d2c2ee8f8259bd87ce49f70f69a2c8bd2376971898a
+  cache:                                              # alpha'-0 FM depth, confidence, tokens
+    kitti:
+      run: outputs/20261221-180505_alpha0_cache_kitti
+      manifest_sha256: fcd29b2b110307fc53603cd34cc7e2fd1de53cafe707c9b3baf9ec770456c489
+    ddad:
+      run: outputs/20261221-183829_alpha0_cache_ddad
+      manifest_sha256: ce0aaa5ff21646e56537fb13adbf533124dbce67ade417b7618b40bca6308458
+    av2:
+      run: outputs/20261221-185619_alpha0_cache_av2
+      manifest_sha256: 5757ec4cf522075d1e2f687b2416c13dce727eb25e4885cd9ceea5dda053c398
+  features:                                           # alpha'-0 F1 road planes and stored d_hat_road (V2)
+    kitti:
+      run: outputs/20261221-195154_alpha0_features_kitti
+      manifest_sha256: 6fe41466ac7f5a29a8fb4275d1144b8e18155a729a506fc4691fdb2c2a1f94a8
+      csv_sha256: ba9ac59036fc752116167930e76c328c04755b46314c722af46b514a835b017d
+    ddad:
+      run: outputs/20261221-201226_alpha0_features_ddad
+      manifest_sha256: bddfaca5fbea5d5770ed08d3cf0e2770bcccc548a24dd631214a52fe4258464d
+      csv_sha256: d4e1cc06a2988f1b50b17fc8452991c6445072086c8e8324f488f392b1849ede
+    av2:
+      run: outputs/20261221-203757_alpha0_features_av2
+      manifest_sha256: 1e93892becf7a453d56fe32ae871e7369dbecbceb479d62fe0545a7f8d2b95ae
+      csv_sha256: 50daa98117d0dea1ba8f88711e2848a464d0139ea7fcd82c98bc0c9e0673c3e8
+  alpha0_labels:                                      # alpha'-0 stored d* (V2 only)
+    kitti:
+      run: outputs/20261222-022453_alpha0_labels_kitti
+      manifest_sha256: 32fbb45c7d38ca8d37ad1fe568c297add68aa6c5cbd27bca4e6151da5508d3f0
+      csv_sha256: 20647d32e1fcc3a1182fae8ceab41b8674567bdf050d5cf102768dc7f1b41047
+    ddad:
+      run: outputs/20261222-031356_alpha0_labels_ddad
+      manifest_sha256: 36b1b3389566f3bdd71c9e5a5ca264cf296b49668547a4882aa0e19b89674504
+      csv_sha256: 2e352be53ebb23b2b80b15ee23ac40c0e0f13faf9367e48bc54eaa7c5baab4b9
+    av2:
+      run: outputs/20261222-032517_alpha0_labels_av2
+      manifest_sha256: 207c9a5117b5677407cd4caa5522b53d7e1475e4a4d6d960f00a875f7c2faa5d
+      csv_sha256: 66943ae713ddb10c9d978f7374f19272401acf931fa0e56d26c30e7aabd7d84e
+  av2_frames:
+    run: outputs/20261221-172445_alpha0_frames
+    manifest_sha256: c52eb1351f9c7046f6774979156b295cf12bd917856120c1f12a93849cf2c9bc

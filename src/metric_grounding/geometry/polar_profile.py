@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Optional, Tuple
 
 import numpy as np
@@ -80,17 +81,19 @@ def fit_curvature(xz: np.ndarray, min_disp_m: float = 2.0) -> Tuple[float, bool]
 
 @dataclass(frozen=True)
 class PixelSupport:
-    """Pixels a window needs: max(n_floor, fraction * N_exp(r)), N_exp = pixels covered by a 0.3 m x 0.5 m target at
-    range r (the same target as rule F1 of the labels), on at least ``min_rows`` image rows."""
+    """Pixels a window needs: max(n_floor, fraction * N_exp(r)), N_exp = pixels of ONE angle bin covered by a 0.3 m x
+    0.5 m target at range r, on at least ``min_rows`` image rows. Pixels are counted per bin, and a 1 deg bin is
+    narrower than 0.3 m for r < 17.2 m, so the target width is cut at the bin width r * rad(bin_deg)."""
     n_floor: int = 4
     min_rows: int = 2
     fraction: float = 0.1
     target_w_m: float = 0.3
     target_h_m: float = 0.5
 
-    def needed(self, r: np.ndarray, fx: float, fy: float) -> np.ndarray:
-        return np.maximum(self.n_floor, self.fraction * fx * self.target_w_m * fy * self.target_h_m
-                          / np.asarray(r, dtype=np.float64) ** 2)
+    def needed(self, r: np.ndarray, fx: float, fy: float, bin_deg: float) -> np.ndarray:
+        r = np.asarray(r, dtype=np.float64)
+        width = np.minimum(self.target_w_m, r * math.radians(bin_deg))
+        return np.maximum(self.n_floor, self.fraction * fx * width * fy * self.target_h_m / r ** 2)
 
 
 def scaled_plane(n: np.ndarray, c: float, h_cal: float, valid: bool, n_cal: np.ndarray, c_cal: float):
@@ -120,7 +123,7 @@ def profile_from_points(X: np.ndarray, rows: np.ndarray, h: np.ndarray, fx: floa
         if not q.size:
             continue
         e = np.searchsorted(r[q], r[q] + sec.window_m, side="left")
-        for i in np.flatnonzero(e - np.arange(q.size) >= sup.needed(r[q], fx, fy)):
+        for i in np.flatnonzero(e - np.arange(q.size) >= sup.needed(r[q], fx, fy, sec.bin_deg)):
             w = q[i:e[i]]
             if np.unique(rows[w]).size >= sup.min_rows:
                 out[k], cnt[k], member[w] = float(np.median(r[w])), w.size, k
@@ -145,23 +148,29 @@ def safe_range(r_dil: np.ndarray, lam: float, sec: Sector, reject: Optional[np.n
     return s if reject is None else np.where(np.asarray(reject, dtype=bool), sec.r_min_m, s)
 
 
-def cleared_on_path(bound: np.ndarray, kappa: float, sec: Sector, half_m: float = 1.0, step_m: float = 0.1) -> float:
-    """Arc length declared passable: the footprint |d| <= half_m is moved along the arc from r_min on until one of its
-    points inside the sector lies beyond the declared free range ``bound`` of its bin (UNDILATED shrunk profile; a
-    rejected bin has bound r_min). Cut at r_max and where the centre line leaves the sector."""
+@lru_cache(maxsize=64)
+def _path_cells(kappa: float, sec: Sector, half_m: float, step_m: float):
+    """``(end, s, bin, range)`` of the footprint samples along one arc (cached: the fan arcs repeat in every frame)."""
     end = min(sec.r_max_m, sector_exit_m(kappa, sec))
     s = np.arange(sec.r_min_m, end + 1e-9, step_m)
     d = np.linspace(-half_m, half_m, int(round(2 * half_m / step_m)) + 1)
-    if s.size == 0:
-        return end
     S, D = np.meshgrid(s, d, indexing="ij")
     if abs(kappa) < 1e-9:
         x, z = D, S
     else:
         R = 1.0 / kappa
         x, z = R - (R - D) * np.cos(S * kappa), (R - D) * np.sin(S * kappa)
-    b = bin_index(np.degrees(np.arctan2(x, z)), sec)
+    return end, s, bin_index(np.degrees(np.arctan2(x, z)), sec), np.hypot(x, z)
+
+
+def cleared_on_path(bound: np.ndarray, kappa: float, sec: Sector, half_m: float = 1.0, step_m: float = 0.1) -> float:
+    """Arc length declared passable: the footprint |d| <= half_m is moved along the arc from r_min on until one of its
+    points inside the sector lies beyond the declared free range ``bound`` of its bin (UNDILATED shrunk profile; a
+    rejected bin has bound r_min). Cut at r_max and where the centre line leaves the sector."""
+    end, s, b, r = _path_cells(float(kappa), sec, half_m, step_m)
+    if s.size == 0:
+        return end
     lim = np.where(b >= 0, np.asarray(bound, dtype=np.float64)[np.maximum(b, 0)], np.inf)
     lim = np.where(lim >= sec.r_max_m, np.inf, lim)
-    bad = np.flatnonzero((np.hypot(x, z) > lim).any(axis=1))
+    bad = np.flatnonzero((r > lim).any(axis=1))
     return end if not bad.size else float(max(sec.r_min_m, s[bad[0]] - step_m))
