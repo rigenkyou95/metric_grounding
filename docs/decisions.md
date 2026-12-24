@@ -862,9 +862,10 @@ line.
 
 ## 2026-12-24: D-A36 single-frame alpha' closed, five experiment constraints adopted, direction H rejected, next: 2D certifiable free space (status: accepted, user 2026-12-24)
 
-Basis: `docs/alpha/replanning_after_alpha0.md` v2 and its post-hoc diagnostics (exploratory; preliminary runs
-`outputs/20261224-015542_alpha0_ceiling_diag`, `outputs/20261224-015806_alpha0_local_diag`,
-`outputs/20261224-020940_alpha0_attribution_diag`, `outputs/20261224-015838_alpha0_scene_sheets`).
+Basis: `docs/alpha/replanning_after_alpha0.md` v2 and its post-hoc diagnostics (exploratory; clean re-runs at 215cf15
+`outputs/20261224-121705_alpha0_ceiling_diag`, `outputs/20261224-121715_alpha0_local_diag`,
+`outputs/20261224-122859_alpha0_attribution_diag`, `outputs/20261224-122918_alpha0_scene_sheets`; result files
+byte-identical to the preliminary runs `20261224-015542`, `-015806`, `-020940`, `-015838`).
 
 - D-A36.1 (closed): the single-frame 1.0 m corridor lower bound (alpha') is closed as a direction. Without the
   scenes with suspect GT, removing the scene scale shift and all misses by oracle lowers the CRC conservativeness of

@@ -28,7 +28,7 @@
 ## 1. (ii) 路面的天花板分解
 
 设置：CRC，α = 0.10，k = 20，r = 0，200 次预注册划分。数字是保守度中位 log(d\*/d_safe)，越小越好。
-无 oracle 行与正式结果完全一致（0.504 / 0.506 / 0.430）【已核实，`outputs/20261224-015542_alpha0_ceiling_diag`】。
+无 oracle 行与正式结果完全一致（0.504 / 0.506 / 0.430）【已核实，`outputs/20261224-121705_alpha0_ceiling_diag`】。
 
 ### 1.1 (a) 场景尺移与 (b) 漏检
 
@@ -83,12 +83,12 @@
 - 20 m 假告警率同步下降：DDAD 21.8 % → 6.1 %（S1）/ 7.7 %（S2）；AV2 9.2 % → 1.4 % / 1.6 %。
 - **不影响 α'-0 的判定。** 主行在同样口径下仍输给 (ii)：S1 为 DDAD 0.234 对 0.175、AV2 0.393 对 0.306；S2 为 DDAD 0.307 对 0.273、AV2 0.390 对 0.331。
   唯一例外是 KITTI 的 S2，主行 0.423 优于 (ii) 的 0.452，但不如 (i-b) 补丁的 0.409。
-- 【已核实，`outputs/20261224-020940_alpha0_attribution_diag/sensitivity.csv`】
+- 【已核实，`outputs/20261224-122859_alpha0_attribution_diag/sensitivity.csv`】
 
 ### 1.4 (c) 剩余违约的局部归因
 
 逐帧重算全部 899 个违约帧（已检出 639，漏检 260）和 2,045 个不违约的对照帧，存储的 d̂_road 与 d\* 都复现到差值 0【已核实，
-`outputs/20261224-015806_alpha0_local_diag`】。每帧按表中顺序归到第一个能让它不再违约的原因，所以份额相加为 1。下表已排除 4 个可疑场景（DDAD 26 帧、AV2 163 帧）。
+`outputs/20261224-121715_alpha0_local_diag`】。每帧按表中顺序归到第一个能让它不再违约的原因，所以份额相加为 1。下表已排除 4 个可疑场景（DDAD 26 帧、AV2 163 帧）。
 
 | 原因（按判定顺序） | KITTI 478 帧 | DDAD 19 帧 | AV2 213 帧 |
 |---|---|---|---|
@@ -135,13 +135,13 @@
 - **v1 的遗漏：** v1 只报了漏检行，没有报同一文件里的违约行。H0 要抓的是违约，所以该看违约行：这个宽松上限在 KITTI 与 DDAD 上已经低于 60 %。
 - 不要求"距离更近"时，违约行为 88 % / 84 % / 89 %（`next_30`）。那不是 H0 的口径，而且同样没有核对是不是同一物体。
 - 约一半到三分之二的漏检，在前后几秒内有合格检出。单帧方法用不上这个信息。
-- 【已核实，`outputs/20261224-020940_alpha0_attribution_diag/persistence.csv`】
+- 【已核实，`outputs/20261224-122859_alpha0_attribution_diag/persistence.csv`】
 
 ---
 
 ## 2. 每机型最难的场景
 
-选取：表里是 s_p90 的前 5 名；按违约率排名不同的在表下补充。每个场景看最多 4 帧。图在 `outputs/20261224-015838_alpha0_scene_sheets/`。
+选取：表里是 s_p90 的前 5 名；按违约率排名不同的在表下补充。每个场景看最多 4 帧。图在 `outputs/20261224-122918_alpha0_scene_sheets/`。
 物理原因是我看图的判断【推测】，不是标注；看不清的写"未定"。
 
 ### KITTI
@@ -279,11 +279,12 @@ v1 建议的停止规则是：至少两个机型上，后见抓到的违约 ≥ 
 
 | 内容 | 脚本 | 运行 |
 |---|---|---|
-| Oracle 组合、整池 λ、逐场景 λ | `scripts/diag_alpha0_ceiling.py` | `outputs/20261224-015542_alpha0_ceiling_diag` |
-| 违约帧局部归因（逐帧重算） | `scripts/diag_alpha0_local.py` | `outputs/20261224-015806_alpha0_local_diag` |
-| 归因汇总、敏感性、持续性 | `scripts/diag_alpha0_attribution.py` | `outputs/20261224-020940_alpha0_attribution_diag` |
-| 场景图 | `scripts/diag_alpha0_scenes.py` | `outputs/20261224-015838_alpha0_scene_sheets` |
+| Oracle 组合、整池 λ、逐场景 λ | `scripts/diag_alpha0_ceiling.py` | `outputs/20261224-121705_alpha0_ceiling_diag` |
+| 违约帧局部归因（逐帧重算） | `scripts/diag_alpha0_local.py` | `outputs/20261224-121715_alpha0_local_diag` |
+| 归因汇总、敏感性、持续性 | `scripts/diag_alpha0_attribution.py` | `outputs/20261224-122859_alpha0_attribution_diag` |
+| 场景图 | `scripts/diag_alpha0_scenes.py` | `outputs/20261224-122918_alpha0_scene_sheets` |
 
 - 单元测试：`tests/test_diag_alpha0.py`。
-- 这些运行时脚本尚未提交、工作区不干净，所以按 `CLAUDE.md` 第 8 节是**初步结果**；脚本 SHA256 在各自的 `config.yaml`。
+- 以上是在干净提交 215cf15 上的**正式重跑**（2026-12-24）。提交前的初步运行（`20261224-015542`、`-015806`、`-020940`、`-015838`）与它们的
+  结果文件（CSV 与场景图）逐字节相同，本文数字不变。诊断本身仍是事后探索。
 - 去掉最难 n 个场景、S1、S2 都在 `sensitivity.csv`。
