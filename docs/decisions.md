@@ -968,3 +968,33 @@ Research-statement check (D-A19a): serves the core question. M0 asked where a mo
 a stated risk (sub-questions 1 and 3) and whether it can tell hidden space from what the model does not know
 (sub-question 2). The answer for this form is negative: the errors that matter are depth errors in visible regions, and
 the tested signals do not identify them on an unseen rig well enough to pay for the rejection. Not off the main line.
+
+## 2026-12-26: D-A38 motion0: distance of far static objects from the car's own motion, ceiling experiment (status: accepted, user 2026-12-26)
+
+Basis: the user's task file `motion0_prompt.md` (project thread, 2026-12-26); plan `docs/motion/motion0_plan.md`. This number
+covers `motion0` only. A candidate direction on adapting to a new camera rig was called "D-A38" in an earlier project
+thread; it was never recorded or started and has nothing to do with this entry.
+
+- D-A38.1 (scope): one experiment on the DDAD development scenes. It asks whether the path driven in the last 3 s can
+  bring the distance error of static objects at 80-200 m below half of the single-image error. The restriction of
+  D-A37.6 (no plan, no code, no GPU run) is lifted for this experiment only; the rest of D-A37.6 stays. The 50 DDAD test
+  scenes, AV2 val / test and nuScenes stay untouched; no download, training, environment change or deletion; at most
+  2 GPU hours.
+- D-A38.2 (why this is not the ninth small pre-check): `docs/replanning_after_zp.md` forbids geometric residuals or
+  feature probes on frozen models. The main result here uses neither the features nor the residuals of a frozen model;
+  the foundation model is only the control row.
+- D-A38.3 (constraints kept): D-A36.2 rule 2 (minimum count per scene fixed in advance: 20 cells) and rule 5 (the (ii)
+  road scale is the baseline from day one: row A). D-A27.5: if the gate fails the line stops, with no other threshold
+  and no added variant.
+- D-A38.4 (verdict rule, fixed in advance): pass needs all of R <= 0.50, upper 95 % limit of R < 0.70 and coverage
+  >= 50 % on the 31 evaluation scenes; otherwise stop; "no conclusion" if one of the checks 1-5 of the task fails. A pass
+  shows only that the ceiling is high enough: it allows a written plan for the next step, not code. The rows of B use the
+  dataset translation and are therefore named `oracle_*`.
+- D-A38.5 (stop point 1, user 2026-12-26): accepted. Static-label review: 1 of 20 "static" cells is a mislabelled truck,
+  the rule is not changed. The rows by distance from the driving direction stay as descriptive rows outside the verdict.
+  Frozen in `docs/motion/motion0_preregistration.md`; one final run on the 31 evaluation scenes follows.
+
+Research-statement check (D-A19a): **off the main line (偏离主线)**, because the experiment by itself is about lower error.
+It is still worth doing because it measures from which distance, after how much travel and how far off the driving
+direction the distance from motion is more reliable than the one from a single image (sub-question 2, operational
+boundaries).

@@ -1,0 +1,94 @@
+# motion0 (D-A38): distance of far static objects from ego motion, ceiling experiment. Plan docs/motion/motion0_plan.md.
+# Thresholds under data / static / gate come from the user's task file and are not tuned.
+seed: 20261226
+
+inputs:
+  frames: "outputs/20261213-004712_ddad_frames_prelim"
+  gt: "outputs/20261213-004722_ddad_gt_prelim"
+  road: "outputs/20261213-153259_e3_ddad_road_masks_dev_prelim"
+  signals: "outputs/20261213-155819_e3_ddad_signals_dev_prelim"
+  depth:
+    unidepth_v2_vitl_none: "outputs/20261213-044248_e3_ddad_unidepth_v2_vitl_none_dev"
+    unidepth_v2_vitl_K: "outputs/20261213-031423_e3_ddad_unidepth_v2_vitl_K_dev"
+    moge2_vitl_none: "outputs/20261213-140425_e3_ddad_moge2_vitl_none_dev"
+
+data:
+  tuning_scenes: ["000080", "000089", "000092", "000098", "000106", "000117", "000120", "000137"]
+  expected: {scenes: 39, frames: 3400}
+  interval_s: 0.1
+  ref_first_rank: 30
+  ref_step: 5
+  min_travel_m: 8.33
+  past_offsets: [5, 7, 10, 15, 20, 25, 30]
+  cell_px: 24
+  min_points: 3
+  max_spread: 0.10
+  groups:
+    main: {z: [80.0, 200.0], lateral: [0.0, 30.0]}
+    near: {z: [20.0, 60.0], lateral: [0.0, 30.0]}
+    far_side: {z: [80.0, 200.0], lateral: [30.0, 1000000.0]}
+  near_scale_range_m: [5.0, 40.0]
+
+static:
+  offsets: [-20, -10, 10, 20]
+  long_offsets: [-20, 20]
+  box_m: {lateral: 0.5, vertical: 1.0, range: 1.0}
+  min_point_share: 0.5            # strictly more than this share of the cell's points
+  min_hits: 2
+
+reproduction:                     # before the static filter; mean over scenes (>= 20 cells) of the scene median
+  max_count_rel_diff: 0.05
+  max_error_diff_pp: 1.0
+  all_80_200: {cells: 38889, scenes: 36, a: 11.1, a_near: 12.5}
+  eval_main: {cells: 22181, scenes: 28, a: 10.9, a_near: 11.9}
+  tuning_main: {cells: 4325, scenes: 8, a: 10.3, a_near: 10.9}
+
+tracks:
+  grid: [48, 30]                  # corner buckets (columns, rows), best two corners each
+  per_bucket: 2
+  quality: 0.002
+  block: 7
+  lk_window: 21
+  lk_levels: 5
+  fb_max_px: 0.5
+  align_half: 10                  # direct alignment to the reference frame: patch half size, pixels
+  align_iters: 20
+  align_min_zncc: 0.80
+  align_max_shift_px: 6.0
+
+rotation:
+  loss_scale_px: 0.5              # Cauchy scale of the Sampson error
+  inlier_px: 1.0
+  min_tracks: 60
+
+sweep:
+  z_range_m: [10.0, 1000.0]
+  step_px: 0.5
+  min_valid_share: 0.5            # share of a row's past images that must see the whole window
+  second_peak_gap_px: 3.0
+
+rows:
+  oracle_t_3s: [5, 10, 15, 20, 25, 30]
+  oracle_t_2s: [5, 10, 15, 20]
+  oracle_t_pair_3s: [30]
+  oracle_t_pair_0p7s: [7]
+
+tuning:                           # the only compared settings; order = preference within tie_pp
+  rotation: ["rot3", "rot5"]
+  window_px: [24, 36]
+  merge: ["mean", "median"]
+  zncc_min: [0.4, 0.5, 0.6, 0.7]
+  min_coverage: 0.60
+  tie_pp: 0.2
+
+selected: {rotation: "rot5", window_px: 24, merge: "mean", zncc_min: 0.4}    # by the rule above, tuning scenes only
+
+gate:
+  min_cells_per_scene: 20
+  min_scenes: 20
+  max_ratio: 0.50
+  max_ratio_upper: 0.70
+  min_coverage: 0.50
+  resamples: 10000
+  bootstrap_seed: 20261226
+  near_max_error: 0.04
