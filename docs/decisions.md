@@ -1041,6 +1041,11 @@ reference.
 - D-A39.8 (stop point 1, 2026-12-26): code, plan v2, dev log and tuning results accepted by the user. S2 (road plane) is
   the length source. Configuration, code and pre-registration are frozen with the commit of this entry; the single
   final run follows in the order C, MapAnything, pi3, evaluation. Pause and report above 1.5 GPU hours.
+- D-A39.9 (result, accepted by the user 2026-12-26; motion1 is closed): single final run at c6b7ff8, **stop** for all three main
+  rows. C_3s: ratio 0.445 [0.343, 0.570] to `A_corr` and 0.546 [0.401, 0.735] to A, but coverage 48.2 % (mean over
+  scenes) is below 50 %. D_3s: MapAnything 2.065 and pi3 1.196 to A. Both models are significantly worse than C on the
+  common cells, so the sentence "ready-made models are better" does not apply. By the frozen rule the line is closed
+  without a rescue. `C_2s` (coverage 50.7 %) is a parallel row and is not promoted. `docs/motion/motion1_results.md`.
 
 Research-statement check (D-A19a): **off the main line (偏离主线)**, because it is mainly about lower error. It is still
 worth doing because it decides whether the ceiling of D-A38 survives without the true travelled distance. The S1 / S2
