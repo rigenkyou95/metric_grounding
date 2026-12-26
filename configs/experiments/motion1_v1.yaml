@@ -1,0 +1,80 @@
+# motion1 (D-A39): far static distance with everything from the images (C) and with multi-view models (D).
+# Plan docs/motion/motion1_plan.md v2. Tracks, rotation, sweep, cells, groups and static labels are those of motion0_v1.
+seed: 20261226
+
+motion0:
+  config: "configs/experiments/motion0_v1.yaml"
+  config_sha256: "d2c7c425818c3966845873ea3a9f498feb59bbae1aee4496b793ccb9e89abe95"
+  labels: "outputs/20261226-020531_motion0_labels"
+  inputs: "outputs/20261226-020714_motion0_inputs"
+
+height:                           # the only bias constant: h_eff = alpha * h_calib, 8 tuning scenes, LiDAR road planes
+  alpha: 0.9647945301003717       # exp(median over scenes of the scene median of log(h_lidar / h_calib))
+  source: "outputs/20261213-153712_oracle_ddad_height_check"
+  per_frame_sha256: "450ca860bc8fe4c119b9e8cbd15a4c1eced7ed2c7268b2288b30d8ba3d8ef30d"
+
+road_scale:                       # causal median of the single-frame road scale f1_s, reference frame included
+  variant: "unidepth_v2_vitl_none"
+  min_valid_share: 0.5
+
+rows:                             # past offsets (frames of 0.1 s) of the two windows
+  3s: [5, 10, 15, 20, 25, 30]
+  2s: [5, 10, 15, 20]
+
+s1:                               # travelled distance from the depth of near tracks
+  z_range_m: [8.0, 40.0]
+  max_rel_error: 0.05             # of one track, for match_sigma_px of matching error
+  match_sigma_px: 0.5
+  min_tracks: 20
+
+s2:                               # travelled distance / camera height from the road plane, one segment per 0.5 s
+  segment: 5
+  z_range_m: [8.0, 25.0]          # selection only, on the calibrated plane
+  grid: [96, 60]
+  per_bucket: 2
+  quality: 0.0002
+  min_points: 30
+  lmeds_samples: 1000
+  max_normal_diff_deg: 3.0
+  max_filled: {3s: 2, 2s: 1}
+
+lengths:
+  min_offsets: 3                  # valid distances needed for the quadratic fit
+check:
+  max_abs_log_ratio: 0.10         # |ln(S1 / S2)| at the farthest image of the row, for every tuning setting
+
+d:
+  size: [518, 336]
+  views: {3s: [0, 5, 10, 15, 20, 25, 30], 2s: [0, 5, 10, 15, 20], 1view: [0]}
+  plane: {min_road_pixels: 2000, samples: 1000, seed: 0, stride: 3}
+  near_scale_range_m: [5.0, 40.0]
+  models:
+    mapanything:
+      weights_dir: "weights/mapanything_apache"
+      weights_sha256: "fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201"
+      hub_dir: "weights/torch_hub"
+      intrinsics: true
+    pi3:
+      weights_dir: "weights/pi3"
+      weights_sha256: "33580e4702ac671558aedeab1148fd08118f7ce45bdbeb99f3e3cf340062875d"
+      intrinsics: false
+  trial: {scenes: ["000080", "000106"], max_reserved_gb: 11.0, max_seconds: 5.0}
+
+tuning:                           # the only compared setting; order = preference within tie_pp
+  source: ["S1", "S2", "GM"]
+  min_coverage: 0.60
+  tie_pp: 0.2
+  max_ratio_to_enter: 0.60        # C_3s / A_corr on the tuning scenes; above it C is not evaluated
+
+selected: {source: "S2"}          # chosen by the rule above on the 8 tuning scenes
+
+gate:                             # on row error / error of each denominator, same cells; the lower of the two levels counts
+  denominators: ["A_corr", "A"]
+  pass: {max_ratio: 0.50, max_ratio_upper: 0.70}
+  partial: {max_ratio: 0.67, max_ratio_upper: 0.85}
+  min_coverage: 0.50
+  min_cells_per_scene: 20
+  min_scenes: 20
+  resamples: 10000
+  bootstrap_seed: 20261226
+  near_max_error: 0.06            # C only

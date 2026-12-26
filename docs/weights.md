@@ -64,3 +64,16 @@ our CC BY-NC model" (no KITTI, DDAD or nuScenes); details and residual version c
 | Model | File | HF repo @ revision | Bytes | SHA256 |
 |---|---|---|---|---|
 | MapAnything V1.1 (Apache 2.0) | `mapanything_apache/model.safetensors` (+ `config.json`) | `facebook/map-anything-apache` @ `00f9c245` | 4,914,062,480 | `fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201` |
+
+## Feed-forward multi-view 3D: pi3 (motion1 row D2, D-A39 draft; `weights/`, git-ignored)
+
+Downloaded 2026-12-26 from the pinned Hugging Face revision (approved by the user); the SHA256 of the weights equals the
+Hub LFS SHA256 of that revision. Code: the copy inside pip `mapanything` @ `b9e220cd` (`mapanything/models/external/pi3`)
+in env `mg-ff3d`, so no package is added. Training data: 2507.13347 Section 3.4, no DDAD, KITTI (evaluation only) or
+nuScenes (`docs/z/z_lit_notes.md` Section 6). License: the project page restricts the weights to non-commercial research
+use, the Hub tag says BSD-2-Clause; the stricter one is followed.
+
+| Model | File | HF repo @ revision | Bytes | SHA256 |
+|---|---|---|---|---|
+| pi3 | `pi3/model.safetensors` | `yyfz233/Pi3` @ `ae722e70` | 3,834,909,248 | `33580e4702ac671558aedeab1148fd08118f7ce45bdbeb99f3e3cf340062875d` |
+| pi3 | `pi3/config.json` | same | 54 | `afc2626e3e7b25d27d08701ab9ff8a91a98fcd68441a86287803f3a73566c865` |

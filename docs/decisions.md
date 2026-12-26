@@ -1009,3 +1009,39 @@ Research-statement check (D-A19a): **off the main line (偏离主线)**, because
 It is still worth doing because it measures from which distance, after how much travel and how far off the driving
 direction the distance from motion is more reliable than the one from a single image (sub-question 2, operational
 boundaries).
+
+## 2026-12-26: D-A39 motion1: far static distance with everything from the images (C) and with multi-view models (D) (status: accepted)
+
+Basis: D-A38.6 and the user's review of `docs/motion/motion1_plan.md` v1 (project thread, 2026-12-26); plan v2 is the
+reference.
+
+- D-A39.1 (scope): D-A38.6 allowed a plan only. The user allows code, unit tests and runs on the 8 tuning scenes up to
+  stop point 1. The 31 evaluation scenes are run once, after a separate freeze commit. The 50 DDAD test scenes, AV2 val /
+  test and nuScenes stay untouched; no training and no environment change; at most 2 GPU hours (report at 1.5).
+- D-A39.2 (one physical constant): the mounting height is `h_eff = alpha * h_calib` with alpha = 0.9648, the median over
+  the 8 tuning scenes of the scene median of LiDAR road-plane height over calibrated height
+  (`outputs/20261213-153712_oracle_ddad_height_check`). S1, S2, `A_corr` and the D rows share it. No separate bias per
+  source and no fit of log(f1/s*). `C_nobias` (alpha = 1) is always reported.
+- D-A39.3 (two denominators, decided at stop point 1): every main row gets a level from R = row error / `A_corr` error and
+  one from R = row error / raw A error, on the same cells; the verdict is the lower (stricter) of the two. `A_corr` is
+  the single-image depth with the same 3 s median of f1_s and the same h_eff. Reason: on the tuning scenes `A_corr` is
+  worse than A at 80-200 m (13.26 % against 10.40 %), so `A_corr` alone would make the test easier. `C_nobias` / A is
+  reported beside it and does not enter the verdict. The early stop of D-A39.4 stays on `A_corr`.
+- D-A39.4 (levels): pass R <= 0.50, upper 95 % limit < 0.70, coverage >= 50 %; partly effective R <= 0.67, upper < 0.85,
+  coverage >= 50 % (reported only, no automatic next step); otherwise stop. C does not enter the final evaluation if its
+  tuning ratio to `A_corr` is above 0.60: tuning scenes were about 0.08-0.10 more optimistic than evaluation scenes in
+  motion0.
+- D-A39.5 (cross-check of S1 and S2): |ln(S1 / S2)| <= 0.10 at the farthest image of the row, for all three tuning
+  settings (S1, S2, geometric mean) alike. A window whose S1 or S2 fails has no output. `C_no_check` measures what the
+  check gains and costs.
+- D-A39.6 (models): MapAnything Apache (D1) and pi3 (D2, download approved, `docs/weights.md`). D2 is dropped without a
+  replacement if the trial on 2 tuning scenes needs more than 11 GB or more than 5 s per window.
+- D-A39.7 (limits of the claim): second use of the 31 evaluation scenes; no claim for the driving direction in this round
+  whatever the result; the scale source of C (known camera height) is an old idea and not a contribution.
+- D-A39.8 (stop point 1, 2026-12-26): code, plan v2, dev log and tuning results accepted by the user. S2 (road plane) is
+  the length source. Configuration, code and pre-registration are frozen with the commit of this entry; the single
+  final run follows in the order C, MapAnything, pi3, evaluation. Pause and report above 1.5 GPU hours.
+
+Research-statement check (D-A19a): **off the main line (偏离主线)**, because it is mainly about lower error. It is still
+worth doing because it decides whether the ceiling of D-A38 survives without the true travelled distance. The S1 / S2
+cross-check touches sub-question 1 (reliability) and is descriptive.
