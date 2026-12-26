@@ -993,6 +993,17 @@ thread; it was never recorded or started and has nothing to do with this entry.
 - D-A38.5 (stop point 1, user 2026-12-26): accepted. Static-label review: 1 of 20 "static" cells is a mislabelled truck,
   the rule is not changed. The rows by distance from the driving direction stay as descriptive rows outside the verdict.
   Frozen in `docs/motion/motion0_preregistration.md`; one final run on the 31 evaluation scenes follows.
+- D-A38.6 (closing, status: accepted, user 2026-12-26): one final run on the clean commit b9c6150, no re-run, no
+  change (`outputs/20261226-022403_motion0_eval_evaluation`, `docs/motion/motion0_results.md`). Verdict **pass** (not claimed for the driving direction itself):
+  R = 0.383 (3.57 % against 9.30 %), 95 % interval 0.280-0.531, coverage 86.8 %; checks 1-5 passed.
+  - It shows a high enough ceiling, not a method and not a contribution: B uses the true travelled distance, and the
+    cells are chosen with LiDAR.
+  - It is not claimed for the driving direction itself. The group within 4 m of the optical axis is halved (0.39), but
+    the camera looks about 3 deg left of the driving direction; within 4 m of the driving direction the ratio is 0.81
+    (descriptive, raised mainly by one scene).
+  - The gain is smallest after short travel (< 20 m in 3 s: ratio 0.49). 25 of 27 scenes improve, 20 are halved.
+  - Next, only as a written plan: C (everything estimated from the images) and D (existing multi-view models). Code
+    needs a separate approval.
 
 Research-statement check (D-A19a): **off the main line (偏离主线)**, because the experiment by itself is about lower error.
 It is still worth doing because it measures from which distance, after how much travel and how far off the driving
